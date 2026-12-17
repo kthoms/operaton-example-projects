@@ -2,16 +2,21 @@ plugins {
     `java-library`
 }
 
+group = "org.operaton.examples"
+version = "0.1.0-SNAPSHOT"
+
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(21) }
 }
 
 repositories { mavenCentral() }
 
-val operatonVersion: String by rootProject.extra
-val aiLlmConnectorVersion: String by rootProject.extra
-val junitVersion: String by rootProject.extra
-val assertjVersion: String by rootProject.extra
+// Versions are declared per module so the module builds the same under the repository-root
+// settings and the example's own settings.
+val operatonVersion = "2.2.2"
+val aiLlmConnectorVersion = "0.2.0"
+val junitVersion = "5.11.4"
+val assertjVersion = "3.27.3"
 
 dependencies {
     // Provided by the WildFly engine at runtime; the connector is installed as its own server module.
