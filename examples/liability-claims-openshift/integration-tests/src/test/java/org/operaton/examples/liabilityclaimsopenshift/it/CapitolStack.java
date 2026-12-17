@@ -53,6 +53,9 @@ final class CapitolStack implements AutoCloseable {
     /** The vision model of the photo check, as pulled into the Ollama container and named in LLM_VISION_MODEL. */
     static final String VISION_MODEL = "qwen2.5vl:3b";
 
+    /** The text model of the classification, as pulled into the Ollama container and named in LLM_TEXT_MODEL. */
+    static final String TEXT_MODEL = "qwen2.5:3b";
+
     /** Pinned Ollama release; the models live in a named volume so that they are downloaded once, not per run. */
     static final String OLLAMA_IMAGE = "ollama/ollama:0.40.23";
     static final String OLLAMA_MODELS_VOLUME = "capitol-ollama-models";
@@ -107,6 +110,7 @@ final class CapitolStack implements AutoCloseable {
     private boolean withPortal;
     private boolean withJavaWorker;
     private boolean withBashWorker;
+    private boolean engineUsesOllama;
 
     /** Sets an environment variable of every engine container, e.g. {@code OLLAMA_BASE_URL}. */
     CapitolStack withEngineEnv(String name, String value) {
@@ -144,7 +148,25 @@ final class CapitolStack implements AutoCloseable {
         return this;
     }
 
+    /**
+     * Makes the engine use the stack's Ollama for the classification: {@link #start()} starts Ollama and pulls
+     * {@link #TEXT_MODEL} before the engines, which are configured with {@code OLLAMA_BASE_URL} pointing at it.
+     */
+    CapitolStack withOllamaForEngine() {
+        engineUsesOllama = true;
+        withEngineEnv("OLLAMA_BASE_URL", "http://ollama:11434/v1");
+        withEngineEnv("LLM_TEXT_MODEL", TEXT_MODEL);
+        return this;
+    }
+
     CapitolStack start() {
+        if (engineUsesOllama) {
+            try {
+                startOllama(TEXT_MODEL);
+            } catch (Exception e) {
+                throw new IllegalStateException("Could not start Ollama with " + TEXT_MODEL, e);
+            }
+        }
         postgres.start();
         keycloak.start();
         for (int i = 0; i < engineReplicas; i++) {
@@ -171,12 +193,13 @@ final class CapitolStack implements AutoCloseable {
     }
 
     /**
-     * Starts Ollama in the network and pulls {@link #VISION_MODEL} (a no-op once it is in the models volume). Only the
-     * {@code llm} tests call this; the first call downloads the model, which takes minutes.
+     * Starts Ollama in the network (once) and pulls {@code models} (a no-op for those already in the models volume).
+     * Only the {@code llm} tests call this; the first call downloads the models, which takes minutes.
      */
     @SuppressWarnings("resource")
-    synchronized void startOllama() throws Exception {
+    synchronized void startOllama(String... models) throws Exception {
         if (ollama != null) {
+            pull(ollama, models);
             return;
         }
         GenericContainer<?> container = new GenericContainer<>(OLLAMA_IMAGE)
@@ -188,10 +211,7 @@ final class CapitolStack implements AutoCloseable {
         boolean ready = false;
         try {
             container.start();
-            var pull = container.execInContainer("ollama", "pull", VISION_MODEL);
-            if (pull.getExitCode() != 0) {
-                throw new IllegalStateException("ollama pull " + VISION_MODEL + " failed: " + pull.getStderr());
-            }
+            pull(container, models);
             ready = true;
         } finally {
             if (!ready) {
@@ -199,6 +219,15 @@ final class CapitolStack implements AutoCloseable {
             }
         }
         ollama = container;
+    }
+
+    private static void pull(GenericContainer<?> container, String... models) throws Exception {
+        for (String model : models) {
+            var pull = container.execInContainer("ollama", "pull", model);
+            if (pull.getExitCode() != 0) {
+                throw new IllegalStateException("ollama pull " + model + " failed: " + pull.getStderr());
+            }
+        }
     }
 
     /** Starts one more engine container on the running stack; returns its index. */

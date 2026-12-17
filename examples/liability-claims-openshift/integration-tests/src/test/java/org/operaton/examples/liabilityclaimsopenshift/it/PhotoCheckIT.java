@@ -95,7 +95,7 @@ class PhotoCheckIT {
     @Test
     @Tag("llm")
     void fixturePhotoIsChecked() throws Exception {
-        STACK.startOllama();
+        STACK.startOllama(CapitolStack.VISION_MODEL);
         byte[] photo = getClass().getResourceAsStream("/photo-check/broken-laptop.png").readAllBytes();
         String instance = claimAtPhotoCheck(
             "Ich habe mir den Laptop meines Nachbarn geliehen. Er ist mir vom Tisch gefallen, "
