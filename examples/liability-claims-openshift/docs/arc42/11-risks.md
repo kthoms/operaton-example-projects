@@ -37,5 +37,4 @@ tests, but the first real `./deploy.sh` is pending. Open points to check (README
 - Amounts are whole euros (ADR-009).
 - `AuthorizationSeeder` grants `PROCESS_INSTANCE READ` on all instances to the case handler groups; claim types are
   separated by tasks, not by instance reads.
-- The BPMN diagram image is not rendered yet (`scripts/render-bpmn.sh`, needs `bpmn-to-image`).
 - Documents are stored as `bytea`; no virus scan, no object store.

@@ -14,8 +14,7 @@ documentation are English.
 > [!NOTE]
 > **Verification status.** Everything below is verified by the integration tests (both builds) and by a rendering
 > test of the OpenShift manifests. Not yet verified against a running cluster: the first real `./deploy.sh`, the
-> measured memory table in [Run it](#6-run-it), the walk-through in [Walk through it](#7-walk-through-it) and the
-> BPMN diagram image. These places carry the marker `<!-- verify-on-cluster -->` in the source of this file and
+> measured memory table in [Run it](#6-run-it), and the walk-through in [Walk through it](#7-walk-through-it). These places carry the marker `<!-- verify-on-cluster -->` in the source of this file and
 > read "pending" until the cluster run replaces them.
 
 ## 2. What this project demonstrates
@@ -81,10 +80,6 @@ in [docs/arc42/09-architecture-decisions.md](docs/arc42/09-architecture-decision
 
 ![Privathaftpflicht-Schadenfall](process-application/src/main/resources/liability-claim.png)
 
-<!-- verify-on-cluster -->
-*Pending: the diagram image is rendered with `scripts/render-bpmn.sh` (needs `npm install -g bpmn-to-image`) and is
-not committed yet.*
-
 `liability-claim.bpmn` (business key = claim number `CLM-YYYY-NNNNNN`):
 
 1. **Police prüfen** (external task `policy-lookup`, Java): an inactive or unknown policy raises the BPMN error
@@ -136,6 +131,8 @@ the same type would be a modelling error the engine reports instead of picking s
 Versions: Operaton **2.2.2**, Spring Boot **4.1.0**, JDK **21**, Keycloak **26.6.3** with `operaton-keycloak-all`
 **2.2.0**, ai-llm connector **0.2.0**, Flowset **2026.0.1**, Mailpit **v1.35.1**, PostgreSQL **16**, Bash external
 task client `clients/bash/v0.1.0`. The shared pins live in the [root README](../../README.md).
+
+To re-render the diagram (`scripts/render-bpmn.sh`, needs `npm install -g bpmn-to-image`): on macOS the default Puppeteer Chrome can hang on the screenshot; point `PUPPETEER_EXECUTABLE_PATH` at Puppeteer's `chrome-headless-shell` binary (under `~/.cache/puppeteer/chrome-headless-shell/`) instead.
 
 ## 6. Run it
 
