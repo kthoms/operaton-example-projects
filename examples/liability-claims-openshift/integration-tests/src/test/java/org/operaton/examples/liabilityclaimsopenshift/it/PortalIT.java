@@ -50,9 +50,14 @@ class PortalIT {
 
     /** Logs in as the policyholder and reports a claim with one photo; returns the claim number. */
     static String report(PortalBrowser browser, String policyNumber) throws Exception {
-        PortalBrowser.Page form = browser.get(STACK.portalUrl() + "/claims/new");
+        return report(STACK, browser, policyNumber);
+    }
+
+    /** The same on any stack with a portal. */
+    static String report(CapitolStack stack, PortalBrowser browser, String policyNumber) throws Exception {
+        PortalBrowser.Page form = browser.get(stack.portalUrl() + "/claims/new");
         assertThat(form.status()).isEqualTo(200);
-        PortalBrowser.Page claim = browser.postMultipart(STACK.portalUrl() + "/claims",
+        PortalBrowser.Page claim = browser.postMultipart(stack.portalUrl() + "/claims",
             Map.of("_csrf", PortalBrowser.csrf(form), "policyNumber", policyNumber, "incidentDate", "2026-12-01",
                 "claimDescription", "Mein Hund hat beim Spaziergang ein Fahrrad beschädigt.", "statedAmount", "1500"),
             Map.of("foto.png", PNG), Map.of("foto.png", "image/png"));

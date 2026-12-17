@@ -61,6 +61,14 @@
         </exclusion>
       </exclusions>
     </dependency>
+    <!-- The worker image is built from the jar and lib/ that module stages (worker-java/target/docker); the jar's
+         PaymentInstructHandler and PortalClient also run the payment step in JavaWorkerIT. -->
+    <dependency>
+      <groupId>org.operaton.examples</groupId>
+      <artifactId>liability-claims-openshift-worker-java</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
@@ -83,16 +91,37 @@
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers</artifactId>
       <scope>test</scope>
+      <exclusions>
+        <!-- docker-java pulls Jackson annotations 2.10; the worker's Jackson 2.22 needs its own. -->
+        <exclusion>
+          <groupId>com.fasterxml.jackson.core</groupId>
+          <artifactId>jackson-annotations</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>junit-jupiter</artifactId>
       <scope>test</scope>
+      <exclusions>
+        <!-- docker-java pulls Jackson annotations 2.10; the worker's Jackson 2.22 needs its own. -->
+        <exclusion>
+          <groupId>com.fasterxml.jackson.core</groupId>
+          <artifactId>jackson-annotations</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>postgresql</artifactId>
       <scope>test</scope>
+      <exclusions>
+        <!-- docker-java pulls Jackson annotations 2.10; the worker's Jackson 2.22 needs its own. -->
+        <exclusion>
+          <groupId>com.fasterxml.jackson.core</groupId>
+          <artifactId>jackson-annotations</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>io.rest-assured</groupId>
@@ -118,6 +147,7 @@
             <example.root>${project.basedir}/..</example.root>
             <engine.artifacts>engine/target/docker</engine.artifacts>
             <portal.artifacts>portal/target/docker</portal.artifacts>
+            <worker.artifacts>worker-java/target/docker</worker.artifacts>
             <!-- PortalBrowser reaches Keycloak and the portal on their mapped ports under their in-network names. -->
             <jdk.httpclient.allowRestrictedHeaders>host</jdk.httpclient.allowRestrictedHeaders>
           </systemPropertyVariables>

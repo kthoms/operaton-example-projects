@@ -1,0 +1,13 @@
+Betreff: Erinnerung zu Ihrer Schadenmeldung ${claimNumber}
+
+Sehr geehrte/r ${policyholderName},
+
+zu Ihrer Schadenmeldung ${claimNumber} warten wir noch auf die von uns angeforderten Unterlagen. Ohne diese Unterlagen können wir den Schaden nicht abschließend bearbeiten.
+
+Bitte laden Sie die Unterlagen in unserem Portal hoch:
+${portalClaimUrl}
+
+Mit freundlichen Grüßen
+
+Capitol Versicherung AG
+Schadenabteilung

@@ -21,11 +21,12 @@ import java.util.Map;
  * The Capitol stack the ITs run against: one network, PostgreSQL 16 with the schemas of every service
  * ({@code postgres/init.sql}), Keycloak on schema {@code keycloak} importing {@code keycloak/capitol-realm.json}
  * and the WildFly engine image built from {@code engine/Dockerfile} with what the build staged; optionally the
- * portal image built from {@code portal/Dockerfile}.
+ * portal image built from {@code portal/Dockerfile}, Mailpit and the Java worker built from
+ * {@code worker-java/Dockerfile}.
  *
  * <p>The build passes {@code example.root} (the example's directory), {@code engine.artifacts} and
- * {@code portal.artifacts} (the staged artifacts, relative to it: {@code engine/target/docker} for Maven,
- * {@code engine/build/docker} for Gradle, the same for the portal) as system properties.
+ * {@code portal.artifacts} and {@code worker.artifacts} (the staged artifacts, relative to it: {@code engine/target/docker} for Maven,
+ * {@code engine/build/docker} for Gradle, the same for the portal and the worker) as system properties.
  */
 final class CapitolStack implements AutoCloseable {
 
@@ -43,6 +44,7 @@ final class CapitolStack implements AutoCloseable {
     /** Built once per test JVM; every engine container of every stack runs this image. */
     private static ImageFromDockerfile engineImage;
     private static ImageFromDockerfile portalImage;
+    private static ImageFromDockerfile workerImage;
 
     final Network network = Network.newNetwork();
 
@@ -77,9 +79,16 @@ final class CapitolStack implements AutoCloseable {
     /** The portal container, once started with {@link #withPortal()}. */
     GenericContainer<?> portal;
 
+    /** Mailpit (SMTP on 1025 as {@code mailpit} in the network, API on 8025), once started with {@link #withJavaWorker()}. */
+    GenericContainer<?> mailpit;
+
+    /** The Java worker container, once started with {@link #withJavaWorker()}. */
+    GenericContainer<?> javaWorker;
+
     private final Map<String, String> engineEnv = new LinkedHashMap<>();
     private int engineReplicas = 1;
     private boolean withPortal;
+    private boolean withJavaWorker;
 
     /** Sets an environment variable of every engine container, e.g. {@code OLLAMA_BASE_URL}. */
     CapitolStack withEngineEnv(String name, String value) {
@@ -99,6 +108,13 @@ final class CapitolStack implements AutoCloseable {
         return this;
     }
 
+    /** Starts Mailpit and the Java worker (wired to the first engine, the portal and Mailpit); implies the portal. */
+    CapitolStack withJavaWorker() {
+        withPortal = true;
+        withJavaWorker = true;
+        return this;
+    }
+
     CapitolStack start() {
         postgres.start();
         keycloak.start();
@@ -111,6 +127,12 @@ final class CapitolStack implements AutoCloseable {
         if (withPortal) {
             portal = portal();
             portal.start();
+        }
+        if (withJavaWorker) {
+            mailpit = mailpit();
+            mailpit.start();
+            javaWorker = javaWorker();
+            javaWorker.start();
         }
         return this;
     }
@@ -154,8 +176,19 @@ final class CapitolStack implements AutoCloseable {
         return "http://" + portal.getHost() + ":" + portal.getMappedPort(8080);
     }
 
+    /** The Mailpit API as reachable from the test JVM. */
+    String mailpitUrl() {
+        return "http://" + mailpit.getHost() + ":" + mailpit.getMappedPort(8025);
+    }
+
     @Override
     public void close() {
+        if (javaWorker != null) {
+            javaWorker.stop();
+        }
+        if (mailpit != null) {
+            mailpit.stop();
+        }
         if (portal != null) {
             portal.stop();
         }
@@ -202,6 +235,27 @@ final class CapitolStack implements AutoCloseable {
             .waitingFor(Wait.forLogMessage(".*Started PortalApplication.*", 1).withStartupTimeout(Duration.ofMinutes(3)));
     }
 
+    @SuppressWarnings("resource")
+    private GenericContainer<?> mailpit() {
+        return new GenericContainer<>("axllent/mailpit:v1.35.1")
+            .withNetwork(network).withNetworkAliases("mailpit")
+            .withExposedPorts(1025, 8025)
+            .waitingFor(Wait.forHttp("/api/v1/info").forPort(8025).withStartupTimeout(Duration.ofMinutes(1)));
+    }
+
+    /** The Java worker talks to the first engine as worker-service, to the portal's internal API and to Mailpit. */
+    @SuppressWarnings("resource")
+    private GenericContainer<?> javaWorker() {
+        return new GenericContainer<>(workerImage())
+            .withNetwork(network).withNetworkAliases("worker-java")
+            .withEnv("ENGINE_REST_URL", "http://engine-0:8080/engine-rest")
+            .withEnv("ENGINE_USER", "worker-service").withEnv("ENGINE_PASSWORD", "capitol")
+            .withEnv("PORTAL_INTERNAL_URL", "http://portal:8080")
+            .withEnv("PORTAL_INTERNAL_TOKEN", PORTAL_TOKEN)
+            .withEnv("SMTP_HOST", "mailpit").withEnv("SMTP_PORT", "1025")
+            .waitingFor(Wait.forLogMessage(".*JavaWorker started.*", 1).withStartupTimeout(Duration.ofMinutes(1)));
+    }
+
     // withDockerfilePath is deprecated in favor of withDockerfile(Path), which makes the Dockerfile's directory the
     // build context; the engine image is built with the example root as context.
     @SuppressWarnings("deprecation")
@@ -232,6 +286,22 @@ final class CapitolStack implements AutoCloseable {
                 .withBuildArg("ARTIFACTS", artifacts);
         }
         return portalImage;
+    }
+
+    // Build context = the example root, as with "docker build -f worker-java/Dockerfile ." there; only the Dockerfile,
+    // the staged jar and lib/ are sent.
+    @SuppressWarnings("deprecation")
+    private static synchronized ImageFromDockerfile workerImage() {
+        if (workerImage == null) {
+            String artifacts = requiredProperty("worker.artifacts");
+            workerImage = new ImageFromDockerfile()
+                .withFileFromPath("worker-java/Dockerfile", existing(EXAMPLE_ROOT.resolve("worker-java/Dockerfile")))
+                .withFileFromPath(artifacts + "/worker.jar", existing(EXAMPLE_ROOT.resolve(artifacts + "/worker.jar")))
+                .withFileFromPath(artifacts + "/lib", existing(EXAMPLE_ROOT.resolve(artifacts + "/lib")))
+                .withDockerfilePath("worker-java/Dockerfile")
+                .withBuildArg("ARTIFACTS", artifacts);
+        }
+        return workerImage;
     }
 
     private static Path existing(Path path) {

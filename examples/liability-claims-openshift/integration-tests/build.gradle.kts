@@ -19,7 +19,13 @@ val assertjVersion = "3.27.3"
 val restAssuredVersion = "5.5.0"
 val awaitilityVersion = "4.2.2"
 
+// ":" in the example's own build, ":examples:liability-claims-openshift" from the repository root.
+val example = project.parent!!.path.removeSuffix(":")
+
 dependencies {
+    // The worker image is built from the jar and lib/ that module stages; its PaymentInstructHandler and
+    // PortalClient also run the payment step in JavaWorkerIT.
+    testImplementation(project("$example:worker-java"))
     testImplementation(platform("org.testcontainers:testcontainers-bom:$testcontainersVersion"))
     testImplementation("org.junit.jupiter:junit-jupiter:$junitVersion")
     testImplementation("org.assertj:assertj-core:$assertjVersion")
@@ -33,19 +39,19 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-// ":" in the example's own build, ":examples:liability-claims-openshift" from the repository root.
-val example = project.parent!!.path.removeSuffix(":")
-
 tasks.test {
     useJUnitPlatform()
     // The ITs run the engine and portal images built from what those modules stage.
-    dependsOn("$example:engine:stageEngine", "$example:portal:bootJar")
+    dependsOn("$example:engine:stageEngine", "$example:portal:bootJar", "$example:worker-java:stageWorker")
     inputs.dir(projectDir.parentFile.resolve("engine")).withPropertyName("engineImage")
     inputs.file(projectDir.parentFile.resolve("portal/Dockerfile")).withPropertyName("portalDockerfile")
+    inputs.file(projectDir.parentFile.resolve("worker-java/Dockerfile")).withPropertyName("workerDockerfile")
+    inputs.files(project("$example:worker-java").tasks.named("stageWorker")).withPropertyName("workerArtifacts")
     inputs.files(project("$example:portal").tasks.named("bootJar")).withPropertyName("portalJar")
     systemProperty("example.root", projectDir.parentFile.absolutePath)
     systemProperty("engine.artifacts", "engine/build/docker")
     systemProperty("portal.artifacts", "portal/build/docker")
+    systemProperty("worker.artifacts", "worker-java/build/docker")
     // PortalBrowser reaches Keycloak and the portal on their mapped ports under their in-network names.
     systemProperty("jdk.httpclient.allowRestrictedHeaders", "host")
 }

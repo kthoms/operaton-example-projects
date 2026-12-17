@@ -1,0 +1,16 @@
+Betreff: Ihre Schadenmeldung ${claimNumber}: Ablehnung
+
+Sehr geehrte/r ${policyholderName},
+
+vielen Dank für Ihre Schadenmeldung ${claimNumber}.
+
+Nach sorgfältiger Prüfung müssen wir Ihnen leider mitteilen, dass wir den Schaden nicht regulieren können.
+
+Grund: ${rejectionReason}
+
+Bei Rückfragen erreichen Sie uns unter Angabe der Schadennummer ${claimNumber}.
+
+Mit freundlichen Grüßen
+
+Capitol Versicherung AG
+Schadenabteilung

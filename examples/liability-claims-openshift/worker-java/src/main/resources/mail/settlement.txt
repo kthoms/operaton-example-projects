@@ -1,0 +1,10 @@
+Betreff: Ihre Schadenmeldung ${claimNumber}: Regulierung
+
+Sehr geehrte/r ${policyholderName},
+
+wir haben Ihre Schadenmeldung ${claimNumber} geprüft und regulieren den Schaden. Der Betrag von ${settledAmount} EUR wird zur Zahlung angewiesen.
+
+Mit freundlichen Grüßen
+
+Capitol Versicherung AG
+Schadenabteilung

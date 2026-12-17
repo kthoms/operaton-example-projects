@@ -1,0 +1,15 @@
+Betreff: Ihre Schadenmeldung ${claimNumber}: Wir benötigen weitere Unterlagen
+
+Sehr geehrte/r ${policyholderName},
+
+zur weiteren Bearbeitung Ihrer Schadenmeldung ${claimNumber} benötigen wir noch folgende Unterlagen:
+
+${documentRequestText}
+
+Bitte laden Sie die Unterlagen in unserem Portal hoch:
+${portalClaimUrl}
+
+Mit freundlichen Grüßen
+
+Capitol Versicherung AG
+Schadenabteilung

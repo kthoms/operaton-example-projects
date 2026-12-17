@@ -15,5 +15,8 @@ project(":examples:liability-claims-openshift:engine").projectDir = file("exampl
 include("examples:liability-claims-openshift:portal")
 project(":examples:liability-claims-openshift:portal").projectDir = file("examples/liability-claims-openshift/portal")
 
+include("examples:liability-claims-openshift:worker-java")
+project(":examples:liability-claims-openshift:worker-java").projectDir = file("examples/liability-claims-openshift/worker-java")
+
 include("examples:liability-claims-openshift:integration-tests")
 project(":examples:liability-claims-openshift:integration-tests").projectDir = file("examples/liability-claims-openshift/integration-tests")
