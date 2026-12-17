@@ -1,0 +1,65 @@
+# 08 Crosscutting Concepts — liability-claims-openshift
+
+## Identity and authorization
+
+- **One Keycloak realm `capitol`**: groups `versicherungsnehmer`, `sb-sachschaden`, `sb-mietsache`,
+  `sb-personenschaden`, `sb-schluessel-vermoegen`, `sb-sonstiges`, `abteilungsleitung`, `operaton-admin`, `service`.
+  Staff groups carry the realm role `staff`; `service` carries `engine-user`.
+- **Engine identity**: the Operaton Keycloak plugin (`operaton-keycloak-all`) reads users and groups with the client
+  `operaton-identity-service` and validates HTTP Basic credentials with a password grant. User and group ids are the
+  realm names (`useUsernameAsOperatonUserId`, `useGroupPathAsOperatonGroupId`), pinned by `EngineIT`.
+  This mirrors ADR-001 of `operaton-flowset-sso` (BASIC_IDP): Flowset Tasklist forwards the user's credentials, the
+  workers and the portal use technical users.
+- **Authorizations are enforced** (`authorizationEnabled=true`) and seeded by `AuthorizationSeeder`:
+  case handler groups and `abteilungsleitung` read the process definition, all instances and the history of
+  `liability-claim`; they see tasks only through `candidateGroups` (no blanket task permission);
+  `portal-service` creates instances, correlates messages and reads history; `worker-service` fetches and
+  completes external tasks; `operaton-admin` holds everything. Policyholders get nothing.
+- **Policyholders and the engine**: the client `capitol-portal` allows direct grants (a policyholder can obtain a
+  portal token with a password). Engine access is therefore decided in the engine: the Keycloak flow
+  `capitol-engine-gate` admits direct grants of `operaton-identity-service` only for users with the realm role
+  `engine-user` (which `staff` includes), so a policyholder's Basic credentials get HTTP 401 (ADR-012).
+- **Flowset clients** admit staff only (browser flow `capitol-staff-browser`, `capitol-staff-gate`); a policyholder
+  with a portal SSO session is refused at Flowset. Flowset clients refuse the password grant.
+- **Boundaries are tested**: `AuthorizationIT`, `EngineIT`, `RealmIT`, each with positive controls so that a refusal
+  is not caused by wrong credentials.
+
+## Internationalization
+
+Every user-visible text is German: portal templates, mail templates (`worker-java/src/main/resources/mail`),
+element names and form labels of the BPMN, the LLM system prompt and user prompt, the Bash worker's photo prompt and
+verdict reasons, the portal status texts, and the LLM fixtures. Code, ids, logs of the platform and this
+documentation are English. Mail templates are text files with `Betreff:` on the first line and `${variable}`
+placeholders; line breaks in subjects are stripped.
+
+## Error handling
+
+| Mechanism | Where |
+|---|---|
+| **Incidents instead of silent routes** | Classification failure, photo-check environment failure, exhausted worker retries (three attempts) end in incidents visible in Flowset Control. |
+| **BPMN error** `POLICY_INACTIVE` | Business outcome of the policy lookup, not a technical failure. |
+| **Guarded review decisions** | Execution listeners and gateways refuse a `settle` without amount, `reject` without reason, etc. by returning to the review. |
+| **Idempotence** | `payment-instruct` writes one payment per claim (`201` then `200`). |
+| **At-least-once mail** | A retried `mail-send` after an accepted SMTP delivery duplicates the mail. Accepted for the demo, documented. |
+| **Fail loudly at deployment** | `AuthorizationSeeder` fails the deployment on a non-race save failure (ADR-011). |
+| **Upload validation** | The portal checks size (10 MB) and type by magic bytes (JPEG, PNG, PDF), answers in German and stores nothing on refusal. |
+| **Claim isolation** | A policyholder asking for another policyholder's claim number gets 404. |
+
+## LLM non-determinism
+
+- Temperature 0; a JSON schema with enums for `claimType` and `coverage`; the prompt says "when in doubt `maybe`,
+  never `not_covered`" so that a wrong guess reaches a person.
+- The photo check is advice: `yes`, `no`, `unclear`; anything unjudgeable is `unclear`.
+- Tests assert routes and schema validity, never wording; fixtures are unambiguous (intentional damage, a broken
+  borrowed laptop). If a path cannot be made reliable with a small model it is reported, not mocked.
+- The model names are configuration (`LLM_TEXT_MODEL`, `LLM_VISION_MODEL`); larger models work unchanged.
+
+## Persistence and history
+
+One PostgreSQL, one schema and one user per service. History level `full`, `historyTimeToLive` `P30D` on the process
+and the decision. The portal shows the claim status from the engine history by business key.
+
+## Configuration and secrets
+
+`capitol-config` (ConfigMap) holds URLs and model names; `capitol-secrets` (Secret) holds the throwaway dev
+credentials. Nothing is read from an image. The OpenShift Local pull secret is never stored in the repository.

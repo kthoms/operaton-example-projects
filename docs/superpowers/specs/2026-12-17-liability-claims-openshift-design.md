@@ -201,3 +201,19 @@ Prerequisites (OpenShift Local with the user's pull secret, `oc`, Ollama with th
 - Portal, workers and Mailpit run one replica each ("two replicas" covers the platform apps).
 - Uploads at reporting time and afterwards only on request (no event subprocess).
 - The large-claim gate uses the settled amount.
+
+## 11. Implementation deviations
+
+Where the implementation differs from the design above; the reasons are the ADRs in
+`examples/liability-claims-openshift/docs/arc42/09-architecture-decisions.md`.
+
+- Ollama stays on `127.0.0.1`; the cluster reaches it through crc `host-network-access` instead of `OLLAMA_HOST=0.0.0.0` (§6.1) — ADR-004.
+- The engine is configured in `standalone.xml` through `engine/configure.cli`; there is no `bpm-platform.xml` (§6.5) — ADR-002.
+- Keycloak clusters with the default `jdbc-ping` stack, not the Kubernetes stack with a headless Service (§6.1) — ADR-007.
+- An `EngineStartupLockPlugin` serializes the first schema creation of replicas on one database (not in the design) — ADR-006.
+- `statedAmount` and `settledAmount` are `Long` whole euros (shared names said Double) — ADR-009.
+- User task forms are generated forms and the terms summary is inlined in the BPMN, no `avb-privathaftpflicht.txt` — ADR-009.
+- In the default build, path (d) uploads a PDF, because a valid image would correctly raise an incident without a vision model — ADR-005.
+- `AuthorizationSeeder` fails the deployment on a non-race save failure — ADR-011.
+- Policyholder direct grants stay enabled on `capitol-portal`; the engine (realm role `engine-user`, authorizations) is the boundary, so a policyholder gets HTTP 401 at the engine — ADR-012.
+- The portal uses Spring Boot 4.1's managed JUnit 6, other modules JUnit 5.11.4 — ADR-003.

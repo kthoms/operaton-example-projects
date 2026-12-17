@@ -3,7 +3,7 @@
 A curated catalog of comprehensive, end-to-end use-case applications built on
 [Operaton](https://operaton.org) — the open-source BPMN process engine.
 Every project is self-contained, builds with **both** Maven Wrapper and
-Gradle Wrapper, ships a Docker Compose setup for local exploration, and is
+Gradle Wrapper, ships a setup for local exploration (Docker Compose; OpenShift manifests where the use case needs a cluster), and is
 verified end-to-end by **Testcontainers** integration tests: building a
 project means testing its processes against real integrations.
 
@@ -28,11 +28,15 @@ docker compose up -d --wait # start PostgreSQL (and project-specific services)
 ./mvnw verify               # or: ./gradlew build — runs Testcontainers ITs
 ```
 
+Projects that deviate from this run path say so at the top of their README (for example
+`liability-claims-openshift` is deployed with `./deploy.sh` to OpenShift Local).
+
 ## Catalog
 
 | Project | Business Use Case |
 |---|---|
-| *(first project coming soon)* | |
+| [operaton-flowset-sso](examples/operaton-flowset-sso) | Loan applications on a webapp-less Operaton engine operated through Flowset Control and Tasklist, with Keycloak single sign-on (nginx + oauth2-proxy) and a plain-Java external-task worker. |
+| [liability-claims-openshift](examples/liability-claims-openshift) | Private liability claims of an insurer on OpenShift Local: Operaton on WildFly with Flowset and Keycloak, LLM classification of claims through Ollama, Java and Bash external-task workers, case handler and department head approval. Deployed with `./deploy.sh` instead of Docker Compose. |
 
 ## Anatomy of every project
 

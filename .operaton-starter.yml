@@ -19,3 +19,14 @@ examples:
     tags: [keycloak, sso, flowset, external-task, nginx, docker-compose]
     screenshots:
       - examples/operaton-flowset-sso/engine/resources/loan-application.png
+  - id: liability-claims-openshift
+    title: Liability claims on OpenShift
+    path: examples/liability-claims-openshift
+    description: >
+      Demonstrates Operaton on WildFly on a local OpenShift cluster: Flowset Control
+      and Tasklist, Keycloak, PostgreSQL, two replicas of the platform apps, LLM
+      classification of private liability claims through Ollama (ai-llm connector),
+      and Java and Bash external-task workers. Deployed with Kustomize and one script.
+    tags: [openshift, wildfly, keycloak, flowset, llm, ollama, external-task, bash, kustomize]
+    screenshots:
+      - examples/liability-claims-openshift/process-application/src/main/resources/liability-claim.png
