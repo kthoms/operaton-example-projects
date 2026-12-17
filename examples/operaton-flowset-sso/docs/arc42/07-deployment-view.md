@@ -82,7 +82,7 @@ Docker Host (macOS / Linux)
 │  │  │  - Auth: BASIC_IDP via KeycloakIdentityProviderPlugin    │ │
 │  │  │  - DB: postgres:5432/platform (schema: operaton)          │ │
 │  │  │  - Deploys: loan-application.bpmn, risk-assessment.dmn  │ │
-│  │  │  - Depends on: postgres-operaton (healthy) +             │ │
+│  │  │  - Depends on: postgres (healthy) +                       │ │
 │  │  │                keycloak-init (completed successfully)     │ │
 │  │  └───────────────────────────────────────────────────────────┘ │
 │  │                                                                 │

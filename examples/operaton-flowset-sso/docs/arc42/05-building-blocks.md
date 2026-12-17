@@ -29,7 +29,7 @@ The system is composed of 11 Docker containers defined in `docker-compose.yml`.
 │                         └───────────────────────────┘                       │
 │                                                                              │
 │  ┌──────────────────────────────────────────────────────────────────────┐  │
-│  │  PostgreSQL ×3: postgres-operaton | postgres-keycloak | postgres-flowset  │
+│  │  PostgreSQL ×1 (db platform): schemas operaton | keycloak | flowset       │
 │  └──────────────────────────────────────────────────────────────────────┘  │
 │                                                                              │
 │  keycloak-init (one-shot sidecar — exits 0 after seeding)                   │
@@ -94,7 +94,7 @@ The system is composed of 11 Docker containers defined in `docker-compose.yml`.
   - Loads `operaton-keycloak-all-2.2.0.jar` from `userlib/` for identity-provider integration.
   - Auto-deploys `loan-application.bpmn` and `risk-assessment.dmn` from `resources/`.
   - Exposes `/engine-rest` (HTTP Basic auth, validated by `KeycloakIdentityProviderPlugin`).
-  - Stores all engine data in `postgres-operaton`.
+  - Stores all engine data in schema `operaton` of the shared `postgres`.
 
 ### `worker` — External-Task Worker
 
@@ -112,7 +112,7 @@ The system is composed of 11 Docker containers defined in `docker-compose.yml`.
 - **Responsibilities:**
   - Provides a task-management and process-monitoring web UI.
   - Authenticates users via OIDC (client `flowset-control` in Keycloak).
-  - Stores its own operational data in `postgres-flowset`.
+  - Stores its own operational data in schema `flowset` of the shared `postgres`.
 
 ### `flowset-tasklist` — Task Management SPA
 
@@ -122,7 +122,7 @@ The system is composed of 11 Docker containers defined in `docker-compose.yml`.
   - Calls `/engine-rest` through the nginx proxy (access token forwarded as Bearer).
   - Stateless; no database of its own.
 
-### `postgres-operaton`, `postgres-keycloak`, `postgres-flowset` — Databases
+### `postgres` — Database
 
-- **Image:** `postgres:16-alpine` (×3)
-- **Responsibilities:** Persistent storage for the engine, Keycloak, and Flowset Control respectively. Each runs as an isolated instance with dedicated credentials.
+- **Image:** `postgres:16-alpine`
+- **Responsibilities:** One instance with database `platform` and one schema each for the engine (`operaton`), Keycloak (`keycloak`), and Flowset Control (`flowset`).

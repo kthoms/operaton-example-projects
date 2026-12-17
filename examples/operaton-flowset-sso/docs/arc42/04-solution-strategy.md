@@ -72,7 +72,7 @@ to run `*IT` integration tests; `build.gradle.kts` uses `useJUnitPlatform()`.
 path and the real engine deployment without requiring the full Docker Compose
 stack to be running.
 
-**Solution:** `LoanPlatformIT` starts PostgreSQL (×2), Keycloak, and the custom
+**Solution:** `LoanPlatformIT` starts one PostgreSQL (schemas `operaton`, `keycloak`), Keycloak, and the custom
 engine image via Testcontainers on a shared Docker network. Realm seeding runs
 via `execInContainer` against the live Keycloak container. The worker starts
 in-process against the mapped engine port.

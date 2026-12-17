@@ -104,7 +104,7 @@ See `docs/arc42/07-deployment-view.md` for the full startup dependency chain.
 Integration tests in `LoanPlatformIT` replicate the production topology at the
 container level:
 
-- Two PostgreSQL instances (engine and Keycloak) on a shared Testcontainers network.
+- One PostgreSQL instance (schemas for the engine and Keycloak) on a shared Testcontainers network.
 - Keycloak started from the same image as in `docker-compose.yml`.
 - Realm seeding via `execInContainer("bash", "/seed/seed-realm.sh")` — the same
   script used in production.
