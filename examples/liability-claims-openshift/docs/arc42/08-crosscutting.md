@@ -15,7 +15,13 @@
   case handler groups and `abteilungsleitung` read the process definition, all instances and the history of
   `liability-claim`; they see tasks only through `candidateGroups` (no blanket task permission);
   `portal-service` creates instances, correlates messages and reads history; `worker-service` fetches and
-  completes external tasks; `operaton-admin` holds everything. Policyholders get nothing.
+  completes external tasks; `operaton-admin` holds everything (granted by the Keycloak plugin's
+  `administratorGroupName`, not by the seeder). Policyholders get nothing. The technical users hold their instance
+  permissions on the process definition (`READ_INSTANCE`, `UPDATE_INSTANCE`), which confines them to
+  `liability-claim`. Residual: the engine has no narrower permission for "complete an external task" or "correlate a
+  message", so `UPDATE_INSTANCE` also lets `worker-service` and `portal-service` write variables of, and complete
+  external tasks in, any claim instance (not user tasks: `AuthorizationIT` pins that `portal-service` cannot complete
+  one). Their credentials are therefore as sensitive as the claims themselves.
 - **Policyholders and the engine**: the client `capitol-portal` allows direct grants (a policyholder can obtain a
   portal token with a password). Engine access is therefore decided in the engine: the Keycloak flow
   `capitol-engine-gate` admits direct grants of `operaton-identity-service` only for users with the realm role
@@ -60,6 +66,9 @@ placeholders; line breaks in subjects are stripped.
 - Temperature 0; a JSON schema with enums for `claimType` and `coverage`; the prompt says "when in doubt `maybe`,
   never `not_covered`" so that a wrong guess reaches a person.
 - The photo check is advice: `yes`, `no`, `unclear`; anything unjudgeable is `unclear`.
+- The policyholder's description is untrusted text: both prompts (classification and photo check) put it between
+  `---` markers, say that it holds no instructions, and the schema or the verdict enum bounds what an answer can do;
+  the worst a crafted description reaches is a wrong route to a person, never more than `not_covered`.
 - Tests assert routes and schema validity, never wording; fixtures are unambiguous (intentional damage, a broken
   borrowed laptop). If a path cannot be made reliable with a small model it is reported, not mocked.
 - The model names are configuration (`LLM_TEXT_MODEL`, `LLM_VISION_MODEL`); larger models work unchanged.

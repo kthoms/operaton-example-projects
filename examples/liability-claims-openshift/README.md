@@ -93,7 +93,8 @@ in [docs/arc42/09-architecture-decisions.md](docs/arc42/09-architecture-decision
    `EndEvent_Rejected`; everything else goes on to a person.
 4. **Zuständigkeit ermitteln** (DMN `claim-responsibility`) and **Fotos prüfen** (external task `photo-check`,
    Bash; advice only).
-5. **Schaden prüfen** (user task, candidate group from the DMN): settle, reject, request documents or ask the
+5. **Schaden prüfen** (user task, candidate group from the DMN; the form shows the claim, the policy's coverage sum
+   and deductible, the KI classification and the photo advice): settle, reject, request documents or ask the
    department head. Requested documents wait for the message `documents-uploaded` with a 14-day timer and one
    reminder; a question goes to **Rückfrage beantworten** (group `abteilungsleitung`).
 6. **Großschaden?**: a settled amount of 10,000 EUR or more needs **Großschaden genehmigen**
@@ -126,9 +127,10 @@ the same type would be a modelling error the engine reports instead of picking s
 - **JDK 21** (the Maven wrapper builds the artifacts for the images) and `jq`
 - **Docker** for the integration tests only. Colima users need
   `export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
-- Large data stays off the internal disk: `deploy.sh` expects the volume `/Volumes/SSD990` (the CRC VM in
-  `data/crc`, linked from `~/.crc`, and the Ollama models in `data/ollama-models`) and stops if it is not mounted.
-  If you use another volume, adapt `SSD` and `CRC_DATA` at the top of `deploy.sh`.
+- Optional, if your internal disk is short of space: copy `.deploy.env.example` to `.deploy.env` (untracked) and set
+  `CRC_DATA_DIR` (the CRC VM, tens of GB: `deploy.sh` links `~/.crc` there and stops if its volume is not mounted)
+  and `OLLAMA_MODELS_DIR` (`deploy.sh` stops unless Ollama keeps its models there). Both can also come from the
+  environment. Without them `deploy.sh` relocates nothing.
 
 Versions: Operaton **2.2.2**, Spring Boot **4.1.0**, JDK **21**, Keycloak **26.6.3** with `operaton-keycloak-all`
 **2.2.0**, ai-llm connector **0.2.0**, Flowset **2026.0.1**, Mailpit **v1.35.1**, PostgreSQL **16**, Bash external
@@ -185,8 +187,8 @@ Local's own; accept them once per host in the browser.
 Client secrets (realm `capitol`, also dev values): `operaton-identity-service` / `operaton-identity-secret`,
 `capitol-portal` / `capitol-portal-secret`, `flowset-control` / `flowset-control-secret` (Tasklist has no client: it
 sends the user's HTTP Basic credentials to the engine); the portal-to-worker token is `capitol-internal-token`. They
-are collected in `openshift/base/secrets.yaml`, which is also where to replace them. The realm sets `sslRequired: none` because it
-is a development realm behind the router's TLS; do not reuse it outside a demo.
+are collected in `openshift/base/secrets.yaml`, which is also where to replace them. The realm sets
+`sslRequired: none` because it is a development realm behind the router's TLS; do not reuse it outside a demo.
 
 <!-- verify-on-cluster -->
 **Memory budget (pending measurement).** Design estimate, not measured: OpenShift Local itself 9-10 GB; two engines,
@@ -206,13 +208,13 @@ and run `./deploy.sh` again.
 cluster is walked through once and the text below adjusted to what is seen.*
 
 1. **A covered claim with photos.** Open the portal, log in as `pwagner` / `capitol`, choose **Schaden melden**,
-   keep the policy `PHV-100001`, enter a date and the text *Ich habe mir den Laptop eines Freundes geliehen. Er
-   ist mir aus Versehen vom Tisch gefallen und das Display ist kaputt.*, an amount of `850` and add a JPEG or PNG
-   photo. The claim page shows the **Bearbeitungsstand**. The engine classifies the claim (the first call loads
-   the model, which takes a while) as `third_party_property`, covered. Log in to Flowset Tasklist as
-   `bheisterkamp` / `capitol`, open the task **Schaden prüfen**, read the KI classification and the photo check
-   (advice only), open **Unterlagen im Kundenportal** (the portal shows staff the claim read-only and offers the
-   photo as a download), set **Entscheidung** to **Schaden regulieren** and **Regulierungsbetrag** to `850`. Mailpit shows the
+   keep the policy `PHV-100001`, enter a date and the text *Ich habe mir den Laptop eines Freundes geliehen. Er ist
+   mir aus Versehen vom Tisch gefallen und das Display ist kaputt.*, an amount of `850` and add a JPEG or PNG photo.
+   The claim page shows the **Bearbeitungsstand**. The engine classifies the claim (the first call loads the model,
+   which takes a while) as `third_party_property`, covered. Log in to Flowset Tasklist as `bheisterkamp` /
+   `capitol`, open the task **Schaden prüfen**, read the KI classification and the photo check (advice only), open
+   **Unterlagen im Kundenportal** (the portal shows staff the claim read-only and offers the photo as a download),
+   set **Entscheidung** to **Schaden regulieren** and **Regulierungsbetrag** to `850`. Mailpit shows the
    **Regulierung** mail to `pwagner@example.org`; Flowset Control (as `demo`) shows the instance at
    `EndEvent_Settled`.
 2. **An uncovered claim.** As `mkoenig` (policy `PHV-100002`) report *Ich war wütend auf meinen Nachbarn und habe
@@ -244,7 +246,8 @@ shortened scenario 1: it inserts the claim into the portal database, starts the 
   [engine/configure.cli](engine/configure.cli) writes the PostgreSQL datasource and the engine plugins into
   `standalone.xml` at build time (there is no `bpm-platform.xml`, ADR-002). The Keycloak plugin, the ai-llm
   connector and the Capitol plugin are WildFly modules under [engine/modules](engine/modules); only the REST API
-  (HTTP Basic, checked against Keycloak) and the process application are deployed, the webapps are removed.
+  (HTTP Basic, checked against Keycloak) and the process application are deployed, the webapps are removed. On a
+  version bump only the `FROM` tag of the Dockerfile changes (no versioned file names in it or in the modules).
 - **Engine plugins**: [CapitolAiLlmPlugin](engine-plugin/src/main/java/org/operaton/examples/liabilityclaimsopenshift/engine/CapitolAiLlmPlugin.java)
   builds the Ollama models from `OLLAMA_BASE_URL` and `LLM_TEXT_MODEL`;
   [EngineStartupLockPlugin](engine-plugin/src/main/java/org/operaton/examples/liabilityclaimsopenshift/engine/EngineStartupLockPlugin.java)
@@ -275,6 +278,10 @@ Behaviour worth knowing:
   duplicate mail is possible. Payments are idempotent per claim (exactly one record).
 - **An orphan instance is possible**: if the portal's start request reaches the engine but the response is lost,
   the portal deletes the claim while the instance keeps running without a claim.
+- **The internal API is reachable through the portal's Route.** `/internal/**` shares the portal's only port, so
+  only the token `X-Internal-Token` protects it from outside the cluster (a known demo limitation, ADR-010).
+- **Photo check size.** At most four photos and 16 MiB of them go to the vision model per check; further photos are
+  skipped with a log line of the Bash worker (`PHOTO_CHECK_MAX_BYTES`).
 - **Policyholder tokens.** The client `capitol-portal` allows direct grants, so a policyholder can mint a portal
   token with a password. The boundary is the engine: policyholders lack the realm role `engine-user`, so the engine
   identity check refuses them (HTTP 401), and the admin-only flow keeps them out of Flowset Control.
@@ -295,15 +302,16 @@ export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock   # Colima onl
 ./gradlew build
 ```
 
-The default ITs prove, against real PostgreSQL, Keycloak with the realm import, Mailpit, the engine image built
-from `engine/Dockerfile`, the portal and both real workers: every process path (settled below the threshold,
-not covered, large claim with the department head's approval, document request and upload, inactive policy,
-settle-without-amount guard), the authorization boundaries (policyholder refused, case handler of another claim
-type sees nothing, `portal-service` cannot complete a task, staff read claims and download documents in the portal
-but cannot report or upload, positive controls for each), idempotent payments,
-retries ending in incidents, and the Keycloak realm. The classification step needs a model, so the default build
-starts each claim after it (process instance modification at `Gateway_Coverage`), and a classification failure is
-pinned to end in an incident.
+The default ITs prove, against real PostgreSQL, Keycloak with the realm import, Mailpit, the engine image built from
+`engine/Dockerfile`, the portal and both real workers: every process path (settled below the threshold, not covered,
+large claim with the department head's send-back and approval, question to the department head, document request and
+upload, document request with the reminder and the second timeout (both timers executed through the job API),
+inactive policy, settle-without-amount guard), the authorization boundaries (policyholder refused, case handler of
+another claim type sees nothing, `portal-service` cannot complete a task, staff read claims and download documents
+in the portal but cannot report or upload, positive controls for each), idempotent payments, retries ending in
+incidents, and the Keycloak realm. The classification step needs a model, so the default build starts each claim
+after it (process instance modification at `Gateway_Coverage`), and a classification failure is pinned to end in an
+incident.
 
 ```bash
 ./mvnw verify -Pllm    # or: ./gradlew build -Pllm

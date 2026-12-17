@@ -79,6 +79,8 @@ Capitol plugin are WildFly modules.
 - `demo/demo` is a realm user (group `operaton-admin`), not an engine property; users are seeded in the realm
   JSON, grants by `AuthorizationSeeder`.
 - The Docker build needs the Maven artifacts first (ADR-003); the images run under an arbitrary UID in group 0.
+- A version bump touches only the `FROM` tag: the Dockerfile unpacks the REST WAR by pattern and renames the
+  distribution's Connect plugin jar to the version-less name its replaced `module.xml` lists.
 
 ## ADR-003: Multi-module build
 
@@ -288,6 +290,12 @@ Documents (images and PDFs, at most 10 MB each, type checked by magic bytes) are
 ### Consequences
 
 - The portal is a runtime dependency of the Bash worker; its API is the stable contract (see 05).
+- Known demo limitation: `/internal/**` is served on the portal's only port, so the public Route
+  (`portal.apps-crc.testing`) reaches it too. The shared token (compared in constant time) is the only boundary
+  there; a production setup would serve the internal API on a second port that only a cluster-internal Service
+  exposes (in Spring Boot an extra connector plus a port check in the filter chain), or put it behind a
+  NetworkPolicy-protected Service of its own. Not done here: it would add a second connector and Service for a
+  demo with throwaway secrets.
 - Large documents load fully into memory; fine for a demo with a size limit.
 - Payments are records in the same database; `payment-instruct` is idempotent per claim.
 

@@ -73,7 +73,7 @@ Namespace `capitol` on OpenShift Local. Routes use the cluster's default wildcar
 | Java worker | Plain Java, Operaton external task client | 1 | Topics in §6.3 |
 | Bash worker | Bash external task client (`operaton-etc.sh` from a pinned `clients/bash/v<version>` release) | 1 | Photo plausibility check |
 | Mailpit | `axllent/mailpit` | 1 | SMTP for the workers, web UI Route |
-| Ollama | **on the Mac**, not in the cluster | — | Reached as `http://host.crc.testing:11434`; `OLLAMA_HOST=0.0.0.0` required, the README says what that exposes |
+| Ollama | **on the Mac**, not in the cluster | — | Reached as `http://host.crc.testing:11434`; `OLLAMA_HOST=0.0.0.0` required, the README says what that exposes (superseded, see §11) |
 
 Resource requests/limits are set for every container so the overlay fits the VM budget in §7.
 
@@ -217,4 +217,5 @@ Where the implementation differs from the design above; the reasons are the ADRs
 - `AuthorizationSeeder` fails the deployment on a non-race save failure — ADR-011.
 - Policyholder direct grants stay enabled on `capitol-portal`; the engine (realm role `engine-user`, authorizations) is the boundary, so a policyholder gets HTTP 401 at the engine — ADR-012.
 - The portal uses Spring Boot 4.1's managed JUnit 6, other modules JUnit 5.11.4 — ADR-003.
+- `deploy.sh` relocates `~/.crc` and checks the Ollama model directory only when `CRC_DATA_DIR` / `OLLAMA_MODELS_DIR` are set (environment or an untracked `.deploy.env`); the machine's storage rule is no longer built into the example (§6.7).
 - Flowset Control admits only `operaton-admin` (realm role `admin`), because it calls the engine as `demo`; case handlers and the department head use Flowset Tasklist and the portal's read-only claim page (§6.2, §6.3 step 7) — ADR-013.

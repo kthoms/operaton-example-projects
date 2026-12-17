@@ -36,14 +36,15 @@ examples/liability-claims-openshift
 - `liability-claim.bpmn`: external service tasks, `llm-extract` connector task (`asyncBefore`), business rule task,
   user tasks with generated forms (`operaton:formData`), event-based gateways for documents and timers.
 - `claim-responsibility.dmn`: claim type to responsible group, hit policy UNIQUE.
-- `AuthorizationSeeder`: grants for the case handler groups, `abteilungsleitung`, `portal-service`,
-  `worker-service`, `operaton-admin`; runs as `@PostDeploy`.
+- `AuthorizationSeeder`: grants for the case handler groups, `abteilungsleitung`, `portal-service` and
+  `worker-service`; runs as `@PostDeploy`. `operaton-admin` gets everything from the Keycloak plugin
+  (`administratorGroupName`).
 
 ## Level 2: portal internal API (header `X-Internal-Token`)
 
 | Request | Answer |
 |---|---|
-| `GET /internal/policies/{policyNumber}` | `{policyNumber, holderName, holderEmail, active, coverageSum, deductible}` |
+| `GET /internal/policies/{policyNumber}` | `{policyNumber, holderName, holderEmail, active, coverageSum, deductible}` (the limits go into the review form as `policyCoverageSum`, `policyDeductible`) |
 | `GET /internal/claims/{claimNumber}/documents` | `[{id, fileName, contentType, size}]` |
 | `GET /internal/claims/{claimNumber}/documents/{id}` | the bytes |
 | `POST /internal/claims/{claimNumber}/payments` `{amount}` | `201` new payment, `200` existing (idempotent per claim) |

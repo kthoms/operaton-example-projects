@@ -4,8 +4,8 @@
 
 ```
 Mac (Apple M4, 32 GB)
-├── Ollama (127.0.0.1:11434, Metal GPU)  models qwen2.5:3b, qwen2.5vl:3b   (SSD990/data/ollama-models)
-└── OpenShift Local VM (16 GB, 6 CPUs)                                     (SSD990/data/crc)
+├── Ollama (127.0.0.1:11434, Metal GPU)  models qwen2.5:3b, qwen2.5vl:3b   (optionally in OLLAMA_MODELS_DIR)
+└── OpenShift Local VM (16 GB, 6 CPUs)                                     (~/.crc, optionally CRC_DATA_DIR)
     └── project "capitol"
         ├── Routes (edge TLS, *.apps-crc.testing)
         │     portal · engine · control · tasklist · keycloak · mailpit
@@ -48,9 +48,9 @@ to the Mac's `127.0.0.1` (ADR-004).
 | flowset-tasklist | `/healthz` (own nginx on 8080) | 32 Mi / 64 Mi |
 | portal | actuator health | 384 Mi / 512 Mi |
 | postgres | `pg_isready` | 256 Mi / 512 Mi |
-| worker-java, worker-bash, mailpit | none that matters (pollers, SMTP sink) | 128 Mi / 256 Mi, 64 Mi / 256 Mi, 32 Mi / 128 Mi |
+| worker-java, worker-bash, mailpit | none that matters (pollers, SMTP sink) | 128 Mi / 256 Mi, 64 Mi / 512 Mi (the request to the vision model, at most 16 MiB of photos base64-encoded, is built in memory), 32 Mi / 128 Mi |
 
-The memory limits of the demo overlay add up to about 7.2 GiB (computed from the manifests, not measured).
+The memory limits of the demo overlay add up to 7.5 GiB (computed from the manifests, not measured).
 
 ## Images
 
@@ -69,4 +69,4 @@ Pending. `openshift/render-test.sh` checks the rendered manifests (replicas, pin
 and the integration tests run the same images and realm on Docker. The first real run still has to confirm: Ollama
 reachable from the pods through `host-network-access`, the Keycloak cluster forming (JGroups ports 7800 and 57800),
 no OOM kills and the rollout surge fitting the node, the ImageStream resolving after a rebuild, Flowset Control's role
-mapping for staff, the `/engine-rest` path Route of Tasklist, and the measured memory.
+mapping for the administrator, the `/engine-rest` path Route of Tasklist, and the measured memory.
