@@ -102,17 +102,32 @@ class EngineIT {
     void seededGrantsExist() {
         assertGrant("userIdIn", "portal-service", PROCESS_DEFINITION, "liability-claim",
             "READ", "CREATE_INSTANCE", "UPDATE_INSTANCE", "READ_HISTORY");
-        assertGrant("userIdIn", "portal-service", PROCESS_INSTANCE, "*", "CREATE", "UPDATE");
+        assertGrant("userIdIn", "portal-service", PROCESS_INSTANCE, "*", "CREATE");
         assertGrant("userIdIn", "worker-service", PROCESS_DEFINITION, "liability-claim",
             "READ", "READ_INSTANCE", "UPDATE_INSTANCE");
-        assertGrant("userIdIn", "worker-service", PROCESS_INSTANCE, "*", "READ", "UPDATE");
+        // The technical users hold their instance permissions on the definition only (confined to liability-claim).
+        // (The race test below may have merged a replica's READ into the grant; UPDATE never comes back.)
+        assertThat(grantPermissions("portal-service", PROCESS_INSTANCE)).contains("CREATE").doesNotContain("UPDATE", "ALL");
+        assertNoGrant("worker-service", PROCESS_INSTANCE);
         assertGrant("groupIdIn", "sb-sachschaden", PROCESS_DEFINITION, "liability-claim", "READ", "READ_HISTORY");
         assertGrant("groupIdIn", "sb-sachschaden", PROCESS_INSTANCE, "*", "READ");
         assertGrant("groupIdIn", "abteilungsleitung", PROCESS_DEFINITION, "liability-claim", "READ", "READ_HISTORY");
+        // From the Keycloak plugin (administratorGroupName), not from the seeder.
         assertGrant("groupIdIn", "operaton-admin", PROCESS_DEFINITION, "*", "ALL");
         // Policyholders get nothing.
         demo(STACK).queryParam("groupIdIn", "versicherungsnehmer").when().get("/authorization/count")
             .then().statusCode(200).body("count", org.hamcrest.Matchers.equalTo(0));
+    }
+
+    static List<String> grantPermissions(String user, int resourceType) {
+        return demo(STACK).queryParam("userIdIn", user).queryParam("resourceType", resourceType)
+            .when().get("/authorization").then().statusCode(200).extract().jsonPath()
+            .getList("[0].permissions", String.class);
+    }
+
+    static void assertNoGrant(String user, int resourceType) {
+        demo(STACK).queryParam("userIdIn", user).queryParam("resourceType", resourceType)
+            .when().get("/authorization/count").then().statusCode(200).body("count", org.hamcrest.Matchers.equalTo(0));
     }
 
     /** Exactly one grant of the grantee on the resource, holding at least the wanted permissions. */
@@ -177,7 +192,7 @@ class EngineIT {
         JsonPath grants = demo(STACK).queryParam("userIdIn", "portal-service").queryParam("resourceType", PROCESS_INSTANCE)
             .when().get("/authorization").then().statusCode(200).extract().jsonPath();
         assertThat(grants.getList("id", String.class)).containsExactly("replica-grant");
-        assertThat(grants.getList("[0].permissions", String.class)).contains("READ", "CREATE", "UPDATE");
+        assertThat(grants.getList("[0].permissions", String.class)).contains("READ", "CREATE");
     }
 
     @Test
@@ -203,7 +218,7 @@ class EngineIT {
             STACK.engines.getLast().stop();
             psql("DROP TRIGGER refuse ON operaton.act_ru_authorization; DROP FUNCTION operaton.refuse();");
             demo(STACK).contentType(ContentType.JSON).body("""
-                    {"type": 1, "permissions": ["CREATE", "UPDATE"], "userId": "portal-service",
+                    {"type": 1, "permissions": ["CREATE"], "userId": "portal-service",
                      "resourceType": 8, "resourceId": "*"}""")
                 .when().post("/authorization/create").then().statusCode(200);
         }
@@ -223,7 +238,7 @@ class EngineIT {
                   "variables": {
                     "claimNumber": {"value": "CLM-2026-000001", "type": "String"},
                     "claimDescription": {"value": "Beim Umzug meines Nachbarn ist mir sein Fernseher heruntergefallen.", "type": "String"},
-                    "statedAmount": {"value": 800.0, "type": "Double"},
+                    "statedAmount": {"value": 800, "type": "Long"},
                     "incidentDate": {"value": "2026-12-01", "type": "String"}
                   },
                   "startInstructions": [{"type": "startBeforeActivity", "activityId": "Task_ClassifyClaim"}]

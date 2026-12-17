@@ -15,6 +15,10 @@ OLLAMA_BASE_URL="${OLLAMA_BASE_URL:-http://host.crc.testing:11434/v1}"
 LLM_VISION_MODEL="${LLM_VISION_MODEL:-qwen2.5vl:3b}"
 OLLAMA_TIMEOUT="${OLLAMA_TIMEOUT:-600}"
 MAX_IMAGES=4
+# The request to Ollama carries the photos base64-encoded and is built by jq in memory (container limit 512 Mi): at
+# most this many bytes of photos (before encoding) go into it. The first readable photo is always sent (a single
+# upload is at most 10 MB); photos beyond the cap are skipped with a log line.
+PHOTO_CHECK_MAX_BYTES="${PHOTO_CHECK_MAX_BYTES:-16777216}"
 
 # Ollama's native API lives beside the OpenAI-style one: strip /v1 (and a trailing slash).
 ollama_base="${OLLAMA_BASE_URL%/}"
@@ -42,10 +46,11 @@ portal_get() { # portal_get PATH OUTPUT_FILE
 claim_path="/internal/claims/$(jq -rn --arg v "$claim" '$v | @uri')/documents"
 portal_get "$claim_path" "$work/documents.json"
 
-# Only images; PDFs and everything else are not part of the photo check.
-mapfile -t image_ids < <(jq -r --argjson max "$MAX_IMAGES" \
-  '[.[] | select(.contentType == "image/jpeg" or .contentType == "image/png") | .id] | .[:$max] | .[]' "$work/documents.json")
-if [ "${#image_ids[@]}" -eq 0 ]; then
+# Only images ("<id> <size>"); PDFs and everything else are not part of the photo check.
+mapfile -t images < <(jq -r --argjson max "$MAX_IMAGES" \
+  '[.[] | select(.contentType == "image/jpeg" or .contentType == "image/png")] | .[:$max] | .[] | "\(.id) \(.size)"' \
+  "$work/documents.json")
+if [ "${#images[@]}" -eq 0 ]; then
   finish unclear "Es wurden keine Fotos zur Schadenmeldung hochgeladen. Eine automatische Prüfung war nicht möglich."
 fi
 
@@ -61,12 +66,19 @@ valid_image() { # valid_image FILE
 
 : > "$work/images.b64"
 valid=0
-for id in "${image_ids[@]}"; do
+total=0
+for image in "${images[@]}"; do
+  read -r id size <<< "$image"
+  if [ "$valid" -gt 0 ] && [ $((total + size)) -gt "$PHOTO_CHECK_MAX_BYTES" ]; then
+    etc_log warn "claim ${claim}: document ${id} skipped, the photos sent to the model are capped at ${PHOTO_CHECK_MAX_BYTES} bytes"
+    continue
+  fi
   portal_get "$claim_path/$id" "$work/doc-$id"
   if valid_image "$work/doc-$id"; then
     base64 -w0 "$work/doc-$id" >> "$work/images.b64"
     echo >> "$work/images.b64"
     valid=$((valid + 1))
+    total=$((total + size))
   else
     etc_log warn "claim ${claim}: document ${id} is no valid JPEG/PNG, skipped"
   fi

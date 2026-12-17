@@ -25,6 +25,11 @@ import org.operaton.bpm.engine.authorization.Resources;
  * deployment. Policyholders ({@code versicherungsnehmer}) get nothing.
  * Task access of the case handler groups comes from the candidate group of the task itself, so
  * there is deliberately no blanket task READ for them.
+ *
+ * <p>The technical users get their instance permissions on the process definition ({@code *_INSTANCE}),
+ * which confines them to {@code liability-claim}; the engine accepts those wherever it would accept the
+ * same permission on {@code ProcessInstance}. The group {@code operaton-admin} is not seeded here: the
+ * Keycloak identity provider plugin grants it everything ({@code administratorGroupName}).
  */
 public final class AuthorizationSeeder {
 
@@ -47,24 +52,19 @@ public final class AuthorizationSeeder {
         }
         grantClaimReading(authorizations, Identity.group("abteilungsleitung"));
 
-        // Portal: start claims, correlate "documents-uploaded", read the history of claims; nothing else.
+        // Portal: start claims (CREATE on ProcessInstance is required in addition to CREATE_INSTANCE),
+        // correlate "documents-uploaded" (UPDATE_INSTANCE), read the history of claims; nothing else.
         Identity portal = Identity.user("portal-service");
         grant(authorizations, portal, Resources.PROCESS_DEFINITION, PROCESS_KEY,
                 Permissions.READ, Permissions.CREATE_INSTANCE, Permissions.UPDATE_INSTANCE, Permissions.READ_HISTORY);
-        grant(authorizations, portal, Resources.PROCESS_INSTANCE, ANY, Permissions.CREATE, Permissions.UPDATE);
+        grant(authorizations, portal, Resources.PROCESS_INSTANCE, ANY, Permissions.CREATE);
 
-        // Java and Bash workers: fetch and lock, complete and fail external tasks of the claim process.
-        // The engine has no per-topic permission; the topics are bounded by the one process they exist in.
+        // Java and Bash workers: fetch and lock (READ_INSTANCE), complete and fail (UPDATE_INSTANCE) the
+        // external tasks of the claim process. The engine has no per-topic permission; the topics are bounded by
+        // the one process they exist in.
         Identity worker = Identity.user("worker-service");
         grant(authorizations, worker, Resources.PROCESS_DEFINITION, PROCESS_KEY,
                 Permissions.READ, Permissions.READ_INSTANCE, Permissions.UPDATE_INSTANCE);
-        grant(authorizations, worker, Resources.PROCESS_INSTANCE, ANY, Permissions.READ, Permissions.UPDATE);
-
-        // Administrators: everything.
-        Identity admin = Identity.group("operaton-admin");
-        for (Resources resource : Resources.values()) {
-            grant(authorizations, admin, resource, ANY, Permissions.ALL);
-        }
     }
 
     private static void grantClaimReading(AuthorizationService authorizations, Identity identity) {

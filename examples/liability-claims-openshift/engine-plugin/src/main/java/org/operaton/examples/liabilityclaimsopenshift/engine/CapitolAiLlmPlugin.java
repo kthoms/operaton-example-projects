@@ -8,8 +8,8 @@ import java.util.Map;
 /**
  * AI LLM engine plugin of the Capitol claims example. Registers the model {@code default}, an
  * OpenAI-compatible endpoint (Ollama on the host) configured from the environment:
- * {@code OLLAMA_BASE_URL} and {@code LLM_TEXT_MODEL}. Instantiated from {@code bpm-platform.xml}
- * through the public no-arg constructor.
+ * {@code OLLAMA_BASE_URL} and {@code LLM_TEXT_MODEL}. Registered in the engine's plugin list in
+ * {@code standalone.xml} ({@code engine/configure.cli}) and instantiated through the public no-arg constructor.
  */
 public class CapitolAiLlmPlugin extends AiLlmPlugin {
 

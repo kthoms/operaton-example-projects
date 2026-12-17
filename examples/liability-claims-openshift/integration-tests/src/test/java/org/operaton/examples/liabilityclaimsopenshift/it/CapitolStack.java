@@ -394,6 +394,8 @@ final class CapitolStack implements AutoCloseable {
             .withEnv("LLM_VISION_MODEL", VISION_MODEL)
             // Short back-off and long-poll so that a failing task is retried (and a waiting fetch ends) quickly.
             .withEnv("ETC_RETRY_TIMEOUT", "500").withEnv("ETC_ASYNC_RESPONSE_TIMEOUT", "5000")
+            // A cap below two test photos, so that PhotoCheckIT sees the second one skipped (production: 16 MiB).
+            .withEnv("PHOTO_CHECK_MAX_BYTES", "16")
             .waitingFor(Wait.forLogMessage(".*Bash worker started.*", 1).withStartupTimeout(Duration.ofMinutes(1)));
     }
 

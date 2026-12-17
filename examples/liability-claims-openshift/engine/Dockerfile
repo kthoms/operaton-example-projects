@@ -9,13 +9,16 @@
 # Runtime environment: DB_URL (e.g. jdbc:postgresql://postgres:5432/capitol?currentSchema=operaton), DB_USER,
 # DB_PASSWORD, KEYCLOAK_URL (e.g. http://keycloak:8080), KEYCLOAK_CLIENT_SECRET (secret of the realm client
 # operaton-identity-service), OLLAMA_BASE_URL, LLM_TEXT_MODEL.
-FROM operaton/wildfly:2.2.2-jdk21
+FROM docker.io/operaton/wildfly:2.2.2-jdk21
 
 ARG ARTIFACTS
 
 # Server modules: Keycloak identity provider, ai-llm connector, Capitol plugin; the engine-plugins and
-# Connect plugin modules of the distribution are replaced to see them.
+# Connect plugin modules of the distribution are replaced to see them. The Connect plugin's jar loses its version, so
+# that our module.xml names it without one (nothing to edit when the distribution is bumped).
 COPY --chown=operaton:0 engine/modules/ /operaton/modules/
+RUN cd /operaton/modules/org/operaton/bpm/operaton-engine-plugin-connect/main \
+    && mv operaton-engine-plugin-connect-*.jar operaton-engine-plugin-connect.jar
 COPY --chown=operaton:0 ${ARTIFACTS}/keycloak/ /operaton/modules/org/operaton/bpm/extension/operaton-keycloak/main/
 COPY --chown=operaton:0 ${ARTIFACTS}/ai-llm/ /operaton/modules/io/github/kthoms/operaton/connector/ai-llm/main/
 COPY --chown=operaton:0 ${ARTIFACTS}/engine-plugin/ /operaton/modules/org/operaton/examples/liability-claims-openshift/engine-plugin/main/
@@ -32,8 +35,8 @@ ENV SKIP_DB_CONFIG=true
 RUN cd /operaton/standalone/deployments \
     && rm -rf operaton-webapp-*.war operaton-example-invoice-*.war operaton-welcome.war* \
     && mkdir engine-rest.war \
-    && unzip -q operaton-engine-rest-2.2.2.war -d engine-rest.war \
-    && rm operaton-engine-rest-2.2.2.war \
+    && unzip -q operaton-engine-rest-*.war -d engine-rest.war \
+    && rm operaton-engine-rest-*.war \
     && touch engine-rest.war.dodeploy
 COPY --chown=operaton:0 engine/engine-rest-web.xml /operaton/standalone/deployments/engine-rest.war/WEB-INF/web.xml
 COPY --chown=operaton:0 ${ARTIFACTS}/deployments/liability-claims.war /operaton/standalone/deployments/

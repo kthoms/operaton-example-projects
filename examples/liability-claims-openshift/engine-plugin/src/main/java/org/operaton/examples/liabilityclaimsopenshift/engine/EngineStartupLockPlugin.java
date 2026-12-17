@@ -1,8 +1,10 @@
 package org.operaton.examples.liabilityclaimsopenshift.engine;
 
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.operaton.bpm.engine.ProcessEngine;
 import org.operaton.bpm.engine.ProcessEngineException;
@@ -19,6 +21,11 @@ import org.operaton.bpm.engine.impl.cfg.ProcessEngineConfigurationImpl;
  *
  * <p>A replica waits at most {@link #LOCK_TIMEOUT} and then fails to start. If an engine fails to build while
  * holding the lock, the lock is released when its server stops.
+ *
+ * <p>The lock belongs to the database session, and the connection comes from the server's pool: it must never go
+ * back to the pool still holding a lock, or a later engine operation would carry it forever. Release therefore ends
+ * with {@code pg_advisory_unlock_all()}, whatever the unlock answered; if even that fails, the connection is aborted
+ * (the session ends, which releases its locks) instead of being returned.
  */
 public class EngineStartupLockPlugin extends AbstractProcessEnginePlugin {
 
@@ -57,12 +64,42 @@ public class EngineStartupLockPlugin extends AbstractProcessEnginePlugin {
     @Override
     public void postProcessEngineBuild(ProcessEngine processEngine) {
         try (Statement statement = connection.createStatement()) {
-            statement.execute("SELECT pg_advisory_unlock(" + LOCK_KEY + ")");
-            LOG.info("Engine startup lock released");
+            boolean released;
+            try (ResultSet result = statement.executeQuery("SELECT pg_advisory_unlock(" + LOCK_KEY + ")")) {
+                released = result.next() && result.getBoolean(1);
+            }
+            // Nothing of this session may reach the pool, also not after an unexpected answer above.
+            statement.execute("SELECT pg_advisory_unlock_all()");
+            if (released) {
+                LOG.info("Engine startup lock released");
+            } else {
+                LOG.severe("Engine startup lock was not held by its connection when it was released; "
+                        + "all advisory locks of the connection were released");
+            }
         } catch (SQLException e) {
+            LOG.log(Level.SEVERE, "Could not release the engine startup lock; aborting its connection", e);
+            abort();
             throw new ProcessEngineException("Could not release the engine startup lock", e);
+        }
+        close();
+    }
+
+    /** Ends the database session (and so its locks) instead of returning the connection to the pool. */
+    private void abort() {
+        if (connection == null) {
+            return;
+        }
+        try {
+            connection.abort(Runnable::run);
+        } catch (SQLException | RuntimeException e) {
+            LOG.log(Level.SEVERE, "Could not abort the connection of the engine startup lock; closing it", e);
+            try {
+                connection.close();
+            } catch (SQLException closeFailure) {
+                LOG.log(Level.SEVERE, "Could not close the connection of the engine startup lock", closeFailure);
+            }
         } finally {
-            close();
+            connection = null;
         }
     }
 

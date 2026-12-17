@@ -5,9 +5,9 @@
 #
 # Runtime environment: ENGINE_REST_URL, ENGINE_USER, ENGINE_PASSWORD, PORTAL_INTERNAL_URL, PORTAL_INTERNAL_TOKEN,
 # OLLAMA_BASE_URL (OpenAI-style, ending in /v1), LLM_VISION_MODEL (default qwen2.5vl:3b), OLLAMA_TIMEOUT (seconds,
-# default 600). Any ETC_* setting of the client (see its README) can be set, e.g. ETC_LOG_LEVEL; the image
+# default 600), PHOTO_CHECK_MAX_BYTES (photo bytes per request to the model, default 16 MiB). Any ETC_* setting of the client (see its README) can be set, e.g. ETC_LOG_LEVEL; the image
 # defaults ETC_RETRY_TIMEOUT (ms between the attempts of a failed task) to 10000.
-FROM alpine:3.22
+FROM docker.io/library/alpine:3.22
 
 # bash 5, curl, jq >= 1.7 (the client refuses 1.6), coreutils (base64 -w0) and procps-ng (pgrep, used by the client).
 RUN apk add --no-cache bash curl jq coreutils procps-ng

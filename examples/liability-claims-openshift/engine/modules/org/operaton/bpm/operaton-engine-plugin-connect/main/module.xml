@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The distribution's Connect plugin module plus the ai-llm connector: the plugin discovers connectors
      (ServiceLoader, ConnectorProvider) through its own module, so llm-prompt/llm-extract/llm-agent must be
-     imported here. -->
+     imported here. The jar is the distribution's, renamed without its version by engine/Dockerfile. -->
 <module xmlns="urn:jboss:module:1.0" name="org.operaton.bpm.operaton-engine-plugin-connect">
   <resources>
-    <resource-root path="operaton-engine-plugin-connect-2.2.2.jar" />
+    <resource-root path="operaton-engine-plugin-connect.jar" />
   </resources>
 
   <dependencies>

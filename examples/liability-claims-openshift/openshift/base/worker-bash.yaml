@@ -1,6 +1,7 @@
 # The Bash worker (image built from worker-bash/Dockerfile): topic photo-check, as worker-service, with the vision
 # model of the Ollama on the Mac. It serves no HTTP, so it has no probes: if the client ends, the container restarts.
-# The memory limit leaves room for the base64-encoded photos of one claim in the request to Ollama.
+# The memory limit leaves room for the request to Ollama, which jq builds in memory: the photos of one claim,
+# base64-encoded, at most 16 MiB before encoding (PHOTO_CHECK_MAX_BYTES in handlers/photo-check.sh).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -35,4 +36,4 @@ spec:
               valueFrom: { configMapKeyRef: { name: capitol-config, key: LLM_VISION_MODEL } }
           resources:
             requests: { cpu: 50m, memory: 64Mi }
-            limits: { memory: 256Mi }
+            limits: { memory: 512Mi }

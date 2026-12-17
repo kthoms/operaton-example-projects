@@ -69,11 +69,15 @@ class PhotoCheckIT {
         assertThat(STACK.bashWorker.getLogs()).contains("is no valid JPEG/PNG, skipped");
     }
 
-    /** A valid image and an Ollama that cannot be reached (the host does not exist): retries, then an incident. */
+    /**
+     * Two valid images and an Ollama that cannot be reached (the host does not exist): the second photo exceeds the
+     * stack's byte cap and is skipped, the first goes to the model; retries, then an incident.
+     */
     @Test
     void ollamaUnreachableRaisesIncident() throws Exception {
         String instance = claimAtPhotoCheck("Mein Hund hat ein Fahrrad beschädigt.",
-            Map.of("foto.png", PortalIT.PNG), Map.of("foto.png", "image/png"), null);
+            Map.of("foto.png", PortalIT.PNG, "foto2.png", PortalIT.PNG),
+            Map.of("foto.png", "image/png", "foto2.png", "image/png"), null);
 
         try {
             await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
@@ -90,6 +94,7 @@ class PhotoCheckIT {
         assertThat(demo(STACK).when().get("/process-instance/" + instance + "/variables")
             .then().statusCode(200).extract().jsonPath().getMap("$")).doesNotContainKeys("photoCheck", "photoCheckReason");
         assertThat(activities(STACK, instance)).containsExactly("Task_CheckPhotos");
+        assertThat(STACK.bashWorker.getLogs()).contains("skipped, the photos sent to the model are capped at 16 bytes");
     }
 
     @Test
