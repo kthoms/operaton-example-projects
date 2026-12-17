@@ -185,11 +185,18 @@ final class CapitolStack implements AutoCloseable {
             .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
                 .withBinds(new Bind(OLLAMA_MODELS_VOLUME, new Volume("/root/.ollama"))))
             .waitingFor(Wait.forHttp("/").forPort(11434).withStartupTimeout(Duration.ofMinutes(2)));
-        container.start();
-        var pull = container.execInContainer("ollama", "pull", VISION_MODEL);
-        if (pull.getExitCode() != 0) {
-            container.stop();
-            throw new IllegalStateException("ollama pull " + VISION_MODEL + " failed: " + pull.getStderr());
+        boolean ready = false;
+        try {
+            container.start();
+            var pull = container.execInContainer("ollama", "pull", VISION_MODEL);
+            if (pull.getExitCode() != 0) {
+                throw new IllegalStateException("ollama pull " + VISION_MODEL + " failed: " + pull.getStderr());
+            }
+            ready = true;
+        } finally {
+            if (!ready) {
+                container.stop();
+            }
         }
         ollama = container;
     }
@@ -333,7 +340,7 @@ final class CapitolStack implements AutoCloseable {
             .withEnv("OLLAMA_BASE_URL", "http://ollama:11434/v1")
             .withEnv("LLM_VISION_MODEL", VISION_MODEL)
             // Short back-off and long-poll so that a failing task is retried (and a waiting fetch ends) quickly.
-            .withEnv("PHOTO_CHECK_RETRY_TIMEOUT", "500").withEnv("ETC_ASYNC_RESPONSE_TIMEOUT", "5000")
+            .withEnv("ETC_RETRY_TIMEOUT", "500").withEnv("ETC_ASYNC_RESPONSE_TIMEOUT", "5000")
             .waitingFor(Wait.forLogMessage(".*Bash worker started.*", 1).withStartupTimeout(Duration.ofMinutes(1)));
     }
 

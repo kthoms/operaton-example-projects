@@ -15,10 +15,9 @@ unset ENGINE_USER ENGINE_PASSWORD
 : "${PORTAL_INTERNAL_TOKEN:?PORTAL_INTERNAL_TOKEN is not set}"
 
 # A vision model on a CPU needs minutes per photo: the lock (renewed while the handler runs) outlasts one attempt.
-# Three attempts in all, PHOTO_CHECK_RETRY_TIMEOUT ms (default 10 s) apart; the third failure raises the incident.
+# Three attempts in all, ETC_RETRY_TIMEOUT ms apart (the image sets 10 s); the third failure raises the incident.
 etc_subscribe photo-check ./handlers/photo-check.sh \
-  --vars claimNumber,claimDescription --retries 3 --lock-duration 120000 \
-  --retry-timeout "${PHOTO_CHECK_RETRY_TIMEOUT:-10000}"
+  --vars claimNumber,claimDescription --retries 3 --lock-duration 120000
 
 echo "Bash worker started: topic photo-check on ${ETC_BASE_URL}"
 etc_run

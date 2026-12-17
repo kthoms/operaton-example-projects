@@ -5,7 +5,8 @@
 #
 # Runtime environment: ENGINE_REST_URL, ENGINE_USER, ENGINE_PASSWORD, PORTAL_INTERNAL_URL, PORTAL_INTERNAL_TOKEN,
 # OLLAMA_BASE_URL (OpenAI-style, ending in /v1), LLM_VISION_MODEL (default qwen2.5vl:3b), OLLAMA_TIMEOUT (seconds,
-# default 600), PHOTO_CHECK_RETRY_TIMEOUT (ms between attempts, default 10000). Any ETC_* setting of the client (see its README) can be added, e.g. ETC_LOG_LEVEL.
+# default 600). Any ETC_* setting of the client (see its README) can be set, e.g. ETC_LOG_LEVEL; the image
+# defaults ETC_RETRY_TIMEOUT (ms between the attempts of a failed task) to 10000.
 FROM alpine:3.22
 
 # bash 5, curl, jq >= 1.7 (the client refuses 1.6), coreutils (base64 -w0) and procps-ng (pgrep, used by the client).
@@ -24,6 +25,7 @@ COPY worker-bash/handlers/photo-check.sh /app/handlers/photo-check.sh
 # OpenShift runs the container as an arbitrary user in group 0: everything is readable and executable for the group,
 # the handler writes only below the temporary directory.
 RUN chown -R 1001:0 /app && chmod -R g=u /app && chmod 0755 /app/worker.sh /app/handlers/photo-check.sh
+ENV ETC_RETRY_TIMEOUT=10000
 USER 1001
 WORKDIR /app
 
