@@ -1,0 +1,41 @@
+# Capitol portal. Everything environment-specific comes from the environment (docker/OpenShift); the defaults
+# are for running next to the Keycloak and engine of a local stack. PORTAL_INTERNAL_TOKEN has no default on purpose.
+server:
+  port: 9090
+
+spring:
+  application:
+    name: capitol-portal
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/capitol?currentSchema=portal}
+    username: ${DB_USER:portal}
+    password: ${DB_PASSWORD:portal}
+  flyway:
+    schemas: portal
+  servlet:
+    multipart:
+      # The portal enforces 10 MB per document with a German message; these are only the hard limits of the container.
+      max-file-size: 20MB
+      max-request-size: 60MB
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak:
+            client-id: capitol-portal
+            client-secret: ${PORTAL_CLIENT_SECRET:capitol-portal-secret}
+            scope: openid
+            redirect-uri: ${portal.base-url}/login/oauth2/code/{registrationId}
+        provider:
+          keycloak:
+            issuer-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/capitol
+            user-name-attribute: preferred_username
+
+portal:
+  # Absolute URL of the portal as the policyholder reaches it: redirect URI of the login and the links in mails.
+  base-url: ${PORTAL_BASE_URL:http://localhost:9090}
+  internal-token: ${PORTAL_INTERNAL_TOKEN}
+  engine:
+    rest-url: ${ENGINE_REST_URL:http://localhost:8080/engine-rest}
+    user: ${ENGINE_USER:portal-service}
+    password: ${ENGINE_PASSWORD:capitol}

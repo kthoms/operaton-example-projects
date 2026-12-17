@@ -21,6 +21,7 @@
     <module>engine-plugin</module>
     <module>process-application</module>
     <module>engine</module>
+    <module>portal</module>
     <module>integration-tests</module>
   </modules>
 

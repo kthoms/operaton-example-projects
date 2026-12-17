@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="de">
+<head th:replace="~{fragments :: head(${claim.claimNumber})}"></head>
+<body>
+<header th:replace="~{fragments :: header(${user})}"></header>
+<main>
+  <h1>Schaden <span th:text="${claim.claimNumber}">CLM-2026-000001</span></h1>
+  <p th:if="${notice != null}" class="notice" th:text="${notice}"></p>
+  <div th:replace="~{fragments :: errors}"></div>
+
+  <h2>Bearbeitungsstand</h2>
+  <p class="status" th:text="${status.text}">In Bearbeitung</p>
+
+  <h2>Ihre Meldung</h2>
+  <dl>
+    <dt>Police</dt><dd th:text="${claim.policyNumber}">PHV-100001</dd>
+    <dt>Schadendatum</dt><dd th:text="${#temporals.format(claim.incidentDate, 'dd.MM.yyyy')}">01.12.2026</dd>
+    <dt>Geschätzte Schadenhöhe</dt><dd th:text="${#numbers.formatInteger(claim.statedAmount, 1, 'POINT')} + ' €'">1.500 €</dd>
+    <dt>Beschreibung</dt><dd style="white-space: pre-wrap" th:text="${claim.description}">…</dd>
+  </dl>
+
+  <h2>Hochgeladene Unterlagen</h2>
+  <p th:if="${#lists.isEmpty(documents)}">Es wurden keine Unterlagen hochgeladen.</p>
+  <ul th:unless="${#lists.isEmpty(documents)}">
+    <li th:each="document : ${documents}">
+      <span th:text="${document.fileName}">foto.jpg</span>
+      <small th:text="'(' + ${#numbers.formatDecimal(document.size / 1024.0, 1, 1)} + ' KB)'">(12 KB)</small>
+    </li>
+  </ul>
+
+  <form th:if="${status.waitingForDocuments}" th:action="@{/claims/{n}/documents(n=${claim.claimNumber})}"
+        method="post" enctype="multipart/form-data">
+    <label for="documents">Angeforderte Unterlagen hochladen <small>(JPEG, PNG oder PDF, je höchstens 10 MB)</small></label>
+    <input id="documents" name="documents" type="file" multiple required accept="image/jpeg,image/png,application/pdf">
+    <button type="submit">Hochladen</button>
+  </form>
+  <p><a th:href="@{/claims}">Zurück zur Übersicht</a></p>
+</main>
+</body>
+</html>

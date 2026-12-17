@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="de">
+<head th:replace="~{fragments :: head('Fehler')}"></head>
+<body>
+<header th:replace="~{fragments :: header(null)}"></header>
+<main>
+  <h1 th:switch="${status}">
+    <span th:case="403">Kein Zugriff</span>
+    <span th:case="404">Nicht gefunden</span>
+    <span th:case="*">Fehler</span>
+  </h1>
+  <p th:if="${status == 403}">Dieses Portal steht nur Versicherungsnehmern der Capitol Versicherung AG zur Verfügung.</p>
+  <p th:if="${status == 404}">Diese Seite oder dieser Schaden existiert nicht.</p>
+  <p th:if="${message != null and status != 403 and status != 404}" th:text="${message}"></p>
+  <p><a th:href="@{/claims}">Zur Übersicht</a></p>
+</main>
+</body>
+</html>

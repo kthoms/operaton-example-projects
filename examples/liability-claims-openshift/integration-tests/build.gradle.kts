@@ -38,9 +38,14 @@ val example = project.parent!!.path.removeSuffix(":")
 
 tasks.test {
     useJUnitPlatform()
-    // The ITs run the engine image built from what the engine module stages.
-    dependsOn("$example:engine:stageEngine")
+    // The ITs run the engine and portal images built from what those modules stage.
+    dependsOn("$example:engine:stageEngine", "$example:portal:bootJar")
     inputs.dir(projectDir.parentFile.resolve("engine")).withPropertyName("engineImage")
+    inputs.file(projectDir.parentFile.resolve("portal/Dockerfile")).withPropertyName("portalDockerfile")
+    inputs.files(project("$example:portal").tasks.named("bootJar")).withPropertyName("portalJar")
     systemProperty("example.root", projectDir.parentFile.absolutePath)
     systemProperty("engine.artifacts", "engine/build/docker")
+    systemProperty("portal.artifacts", "portal/build/docker")
+    // PortalBrowser reaches Keycloak and the portal on their mapped ports under their in-network names.
+    systemProperty("jdk.httpclient.allowRestrictedHeaders", "host")
 }

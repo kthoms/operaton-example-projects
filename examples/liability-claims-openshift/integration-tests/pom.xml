@@ -47,6 +47,20 @@
         </exclusion>
       </exclusions>
     </dependency>
+    <!-- Likewise the portal image, built from the jar that module stages (portal/target/docker). -->
+    <dependency>
+      <groupId>org.operaton.examples</groupId>
+      <artifactId>liability-claims-openshift-portal</artifactId>
+      <version>${project.version}</version>
+      <type>pom</type>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
@@ -103,6 +117,9 @@
           <systemPropertyVariables>
             <example.root>${project.basedir}/..</example.root>
             <engine.artifacts>engine/target/docker</engine.artifacts>
+            <portal.artifacts>portal/target/docker</portal.artifacts>
+            <!-- PortalBrowser reaches Keycloak and the portal on their mapped ports under their in-network names. -->
+            <jdk.httpclient.allowRestrictedHeaders>host</jdk.httpclient.allowRestrictedHeaders>
           </systemPropertyVariables>
         </configuration>
       </plugin>

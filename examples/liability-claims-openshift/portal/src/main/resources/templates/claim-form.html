@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="de">
+<head th:replace="~{fragments :: head('Schaden melden')}"></head>
+<body>
+<header th:replace="~{fragments :: header(${user})}"></header>
+<main>
+  <h1>Schaden melden</h1>
+  <div th:replace="~{fragments :: errors}"></div>
+  <form th:action="@{/claims}" method="post" enctype="multipart/form-data">
+    <label for="policyNumber">Police</label>
+    <select id="policyNumber" name="policyNumber" required>
+      <option th:each="policy : ${policies}" th:value="${policy.policyNumber}" th:text="${policy.policyNumber}"
+              th:selected="${policy.policyNumber == policyNumber}">PHV-100001</option>
+    </select>
+
+    <label for="incidentDate">Schadendatum</label>
+    <input id="incidentDate" name="incidentDate" type="date" th:value="${incidentDate}" required>
+
+    <label for="claimDescription">Was ist passiert?</label>
+    <textarea id="claimDescription" name="claimDescription" rows="6" maxlength="4000" required
+              th:text="${claimDescription}"></textarea>
+
+    <label for="statedAmount">Geschätzte Schadenhöhe in ganzen Euro</label>
+    <input id="statedAmount" name="statedAmount" type="text" inputmode="numeric" pattern="[0-9]{1,9}"
+           th:value="${statedAmount}" required>
+
+    <label for="documents">Fotos und Unterlagen <small>(JPEG, PNG oder PDF, je höchstens 10 MB)</small></label>
+    <input id="documents" name="documents" type="file" multiple accept="image/jpeg,image/png,application/pdf">
+
+    <button type="submit">Schaden melden</button>
+  </form>
+  <p><a th:href="@{/claims}">Zurück zur Übersicht</a></p>
+</main>
+</body>
+</html>

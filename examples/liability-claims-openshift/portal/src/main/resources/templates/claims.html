@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="de">
+<head th:replace="~{fragments :: head('Meine Schäden')}"></head>
+<body>
+<header th:replace="~{fragments :: header(${user})}"></header>
+<main>
+  <h1>Meine Schäden</h1>
+  <p th:if="${notice != null}" class="notice" th:text="${notice}"></p>
+  <p>Hier melden Sie Schäden aus Ihrer Privathaftpflichtversicherung und verfolgen die Bearbeitung.</p>
+  <a class="button" th:href="@{/claims/new}">Schaden melden</a>
+  <p th:if="${#lists.isEmpty(claims)}">Sie haben noch keinen Schaden gemeldet.</p>
+  <table th:unless="${#lists.isEmpty(claims)}">
+    <thead><tr><th>Schadennummer</th><th>Schadendatum</th><th>Police</th><th>Geschätzte Höhe</th></tr></thead>
+    <tbody>
+      <tr th:each="claim : ${claims}">
+        <td><a th:href="@{/claims/{n}(n=${claim.claimNumber})}" th:text="${claim.claimNumber}">CLM-2026-000001</a></td>
+        <td th:text="${#temporals.format(claim.incidentDate, 'dd.MM.yyyy')}">01.12.2026</td>
+        <td th:text="${claim.policyNumber}">PHV-100001</td>
+        <td th:text="${#numbers.formatInteger(claim.statedAmount, 1, 'POINT')} + ' €'">1.500 €</td>
+      </tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

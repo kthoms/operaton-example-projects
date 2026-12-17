@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="de">
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title} + ' – Capitol Versicherung'">Capitol Versicherung</title>
+  <link rel="stylesheet" th:href="@{/portal.css}">
+</head>
+<body>
+<header th:fragment="header(user)">
+  <strong>Capitol Versicherung AG</strong>
+  <span th:if="${user != null}">
+    <span th:text="${user}">Petra Wagner</span>
+    <form th:action="@{/logout}" method="post"><button type="submit">Abmelden</button></form>
+  </span>
+</header>
+<div th:fragment="errors" th:if="${errors != null}" class="errors" role="alert">
+  <ul><li th:each="error : ${errors}" th:text="${error}">Fehler</li></ul>
+</div>
+</body>
+</html>

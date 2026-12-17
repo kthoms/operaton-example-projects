@@ -20,21 +20,29 @@ import java.util.Map;
 /**
  * The Capitol stack the ITs run against: one network, PostgreSQL 16 with the schemas of every service
  * ({@code postgres/init.sql}), Keycloak on schema {@code keycloak} importing {@code keycloak/capitol-realm.json}
- * and the WildFly engine image built from {@code engine/Dockerfile} with what the build staged.
+ * and the WildFly engine image built from {@code engine/Dockerfile} with what the build staged; optionally the
+ * portal image built from {@code portal/Dockerfile}.
  *
- * <p>The build passes {@code example.root} (the example's directory) and {@code engine.artifacts} (the staged
- * engine artifacts, relative to it: {@code engine/target/docker} for Maven, {@code engine/build/docker} for
- * Gradle) as system properties.
+ * <p>The build passes {@code example.root} (the example's directory), {@code engine.artifacts} and
+ * {@code portal.artifacts} (the staged artifacts, relative to it: {@code engine/target/docker} for Maven,
+ * {@code engine/build/docker} for Gradle, the same for the portal) as system properties.
  */
 final class CapitolStack implements AutoCloseable {
 
     static final String REALM = "capitol";
     static final String DATABASE = "capitol";
 
+    /** The value of PORTAL_INTERNAL_TOKEN of the portal container. */
+    static final String PORTAL_TOKEN = "capitol-internal-token";
+
+    /** The portal's own base URL: the realm registers {@code http://localhost:8080/*} as a redirect URI of the client. */
+    static final String PORTAL_BASE_URL = "http://localhost:8080";
+
     static final Path EXAMPLE_ROOT = Paths.get(requiredProperty("example.root")).toAbsolutePath().normalize();
 
     /** Built once per test JVM; every engine container of every stack runs this image. */
     private static ImageFromDockerfile engineImage;
+    private static ImageFromDockerfile portalImage;
 
     final Network network = Network.newNetwork();
 
@@ -66,8 +74,12 @@ final class CapitolStack implements AutoCloseable {
 
     final List<GenericContainer<?>> engines = new ArrayList<>();
 
+    /** The portal container, once started with {@link #withPortal()}. */
+    GenericContainer<?> portal;
+
     private final Map<String, String> engineEnv = new LinkedHashMap<>();
     private int engineReplicas = 1;
+    private boolean withPortal;
 
     /** Sets an environment variable of every engine container, e.g. {@code OLLAMA_BASE_URL}. */
     CapitolStack withEngineEnv(String name, String value) {
@@ -81,6 +93,12 @@ final class CapitolStack implements AutoCloseable {
         return this;
     }
 
+    /** Starts the portal container (wired to the stack's PostgreSQL, Keycloak and first engine). */
+    CapitolStack withPortal() {
+        withPortal = true;
+        return this;
+    }
+
     CapitolStack start() {
         postgres.start();
         keycloak.start();
@@ -90,6 +108,10 @@ final class CapitolStack implements AutoCloseable {
         // Concurrently, like the replicas of a Deployment rolling out against an empty database.
         Startables.deepStart(engines).join();
         engines.forEach(CapitolStack::requireCleanStart);
+        if (withPortal) {
+            portal = portal();
+            portal.start();
+        }
         return this;
     }
 
@@ -127,8 +149,16 @@ final class CapitolStack implements AutoCloseable {
         return engineRestUrl(0);
     }
 
+    /** The portal as reachable from the test JVM (the mapped port). */
+    String portalUrl() {
+        return "http://" + portal.getHost() + ":" + portal.getMappedPort(8080);
+    }
+
     @Override
     public void close() {
+        if (portal != null) {
+            portal.stop();
+        }
         engines.forEach(GenericContainer::stop);
         keycloak.stop();
         postgres.stop();
@@ -150,6 +180,28 @@ final class CapitolStack implements AutoCloseable {
         return engine;
     }
 
+    /**
+     * The portal talks to Keycloak and the first engine inside the network. Its issuer URL is Keycloak's
+     * in-network address, which the browser of a user could not reach; the tests that log in rewrite it.
+     */
+    @SuppressWarnings("resource")
+    private GenericContainer<?> portal() {
+        if (engines.isEmpty()) {
+            throw new IllegalStateException("The portal needs an engine");
+        }
+        return new GenericContainer<>(portalImage())
+            .withNetwork(network).withNetworkAliases("portal")
+            .withEnv("DB_URL", "jdbc:postgresql://postgres:5432/" + DATABASE + "?currentSchema=portal")
+            .withEnv("DB_USER", "portal").withEnv("DB_PASSWORD", "portal")
+            .withEnv("KEYCLOAK_URL", "http://keycloak:8080")
+            .withEnv("ENGINE_REST_URL", "http://engine-0:8080/engine-rest")
+            .withEnv("ENGINE_USER", "portal-service").withEnv("ENGINE_PASSWORD", "capitol")
+            .withEnv("PORTAL_INTERNAL_TOKEN", PORTAL_TOKEN)
+            .withEnv("PORTAL_BASE_URL", PORTAL_BASE_URL)
+            .withExposedPorts(8080)
+            .waitingFor(Wait.forLogMessage(".*Started PortalApplication.*", 1).withStartupTimeout(Duration.ofMinutes(3)));
+    }
+
     // withDockerfilePath is deprecated in favor of withDockerfile(Path), which makes the Dockerfile's directory the
     // build context; the engine image is built with the example root as context.
     @SuppressWarnings("deprecation")
@@ -165,6 +217,21 @@ final class CapitolStack implements AutoCloseable {
                 .withBuildArg("ARTIFACTS", artifacts);
         }
         return engineImage;
+    }
+
+    // Build context = the example root, as with "docker build -f portal/Dockerfile ." there; only the Dockerfile and
+    // the staged jar are sent.
+    @SuppressWarnings("deprecation")
+    private static synchronized ImageFromDockerfile portalImage() {
+        if (portalImage == null) {
+            String artifacts = requiredProperty("portal.artifacts");
+            portalImage = new ImageFromDockerfile()
+                .withFileFromPath("portal/Dockerfile", existing(EXAMPLE_ROOT.resolve("portal/Dockerfile")))
+                .withFileFromPath(artifacts + "/portal.jar", existing(EXAMPLE_ROOT.resolve(artifacts + "/portal.jar")))
+                .withDockerfilePath("portal/Dockerfile")
+                .withBuildArg("ARTIFACTS", artifacts);
+        }
+        return portalImage;
     }
 
     private static Path existing(Path path) {
