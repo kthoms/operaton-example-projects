@@ -1,0 +1,6 @@
+# Critical paths: a change here needs a dedicated test review and real end-to-end tests before it merges.
+# Confirmed at onboarding (gateway and SSO configuration). Switched off for now: every line starts with "# off: ",
+# so no diff is gated yet. The follow-up "turn on the end-to-end gate" removes the prefixes.
+# off: examples/*/nginx/**
+# off: examples/*/oauth2-proxy/**
+# off: examples/*/keycloak/**
