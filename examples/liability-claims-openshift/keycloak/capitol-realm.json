@@ -11,13 +11,17 @@
     "realm": [
       {
         "name": "staff",
-        "description": "Capitol staff: case handlers, department head, administrators. Required to log in to Flowset.",
+        "description": "Capitol staff: case handlers, department head, administrators. Includes engine-user: the engine REST API and Flowset Tasklist (HTTP Basic with the own credentials).",
         "composite": true,
         "composites": {
           "realm": [
             "engine-user"
           ]
         }
+      },
+      {
+        "name": "admin",
+        "description": "Administrators: the only users admitted to Flowset Control, which calls the engine as the administrator demo."
       },
       {
         "name": "engine-user",
@@ -38,7 +42,8 @@
     {
       "name": "operaton-admin",
       "realmRoles": [
-        "staff"
+        "staff",
+        "admin"
       ]
     },
     {
@@ -401,66 +406,27 @@
       "authenticationFlowBindingOverrides": {
         "browser": "5c1f0b36-3f3e-4c1e-9a52-6a4d2d2c7a01"
       }
-    },
-    {
-      "clientId": "flowset-tasklist",
-      "name": "flowset-tasklist",
-      "enabled": true,
-      "publicClient": false,
-      "clientAuthenticatorType": "client-secret",
-      "secret": "flowset-tasklist-secret",
-      "standardFlowEnabled": true,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": false,
-      "protocol": "openid-connect",
-      "fullScopeAllowed": true,
-      "redirectUris": [
-        "http://localhost:8082/*",
-        "https://tasklist.apps-crc.testing/*"
-      ],
-      "webOrigins": [
-        "+"
-      ],
-      "protocolMappers": [
-        {
-          "name": "groups",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-group-membership-mapper",
-          "consentRequired": false,
-          "config": {
-            "full.path": "false",
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "claim.name": "groups",
-            "userinfo.token.claim": "true"
-          }
-        }
-      ],
-      "authenticationFlowBindingOverrides": {
-        "browser": "5c1f0b36-3f3e-4c1e-9a52-6a4d2d2c7a01"
-      }
     }
   ],
   "authenticationFlows": [
     {
       "id": "5c1f0b36-3f3e-4c1e-9a52-6a4d2d2c7a01",
-      "alias": "capitol-staff-browser",
-      "description": "Browser login that only admits staff (realm role staff)",
+      "alias": "capitol-admin-browser",
+      "description": "Browser login of Flowset Control: only administrators (realm role admin)",
       "providerId": "basic-flow",
       "topLevel": true,
       "builtIn": false,
       "authenticationExecutions": [
         {
           "authenticatorFlow": true,
-          "flowAlias": "capitol-staff-browser-auth",
+          "flowAlias": "capitol-admin-browser-auth",
           "requirement": "REQUIRED",
           "priority": 10,
           "userSetupAllowed": false
         },
         {
           "authenticatorFlow": true,
-          "flowAlias": "capitol-staff-gate",
+          "flowAlias": "capitol-admin-gate",
           "requirement": "CONDITIONAL",
           "priority": 20,
           "userSetupAllowed": false
@@ -468,7 +434,7 @@
       ]
     },
     {
-      "alias": "capitol-staff-browser-auth",
+      "alias": "capitol-admin-browser-auth",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
@@ -482,7 +448,7 @@
         },
         {
           "authenticatorFlow": true,
-          "flowAlias": "capitol-staff-browser-forms",
+          "flowAlias": "capitol-admin-browser-forms",
           "requirement": "ALTERNATIVE",
           "priority": 20,
           "userSetupAllowed": false
@@ -490,7 +456,7 @@
       ]
     },
     {
-      "alias": "capitol-staff-browser-forms",
+      "alias": "capitol-admin-browser-forms",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
@@ -505,8 +471,8 @@
       ]
     },
     {
-      "alias": "capitol-staff-gate",
-      "description": "Denies everyone without the staff role",
+      "alias": "capitol-admin-gate",
+      "description": "Denies everyone without the admin role",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
@@ -517,7 +483,7 @@
           "requirement": "REQUIRED",
           "priority": 10,
           "userSetupAllowed": false,
-          "authenticatorConfig": "capitol-not-staff"
+          "authenticatorConfig": "capitol-not-admin"
         },
         {
           "authenticator": "deny-access-authenticator",
@@ -525,7 +491,7 @@
           "requirement": "REQUIRED",
           "priority": 20,
           "userSetupAllowed": false,
-          "authenticatorConfig": "capitol-deny-non-staff"
+          "authenticatorConfig": "capitol-deny-non-admin"
         }
       ]
     },
@@ -588,16 +554,16 @@
   ],
   "authenticatorConfig": [
     {
-      "alias": "capitol-not-staff",
+      "alias": "capitol-not-admin",
       "config": {
-        "condUserRole": "staff",
+        "condUserRole": "admin",
         "negate": "true"
       }
     },
     {
-      "alias": "capitol-deny-non-staff",
+      "alias": "capitol-deny-non-admin",
       "config": {
-        "denyErrorMessage": "Dieser Bereich steht nur Mitarbeitenden der Capitol Versicherung AG offen."
+        "denyErrorMessage": "Flowset Control steht nur den Administratoren der Capitol Versicherung AG offen."
       }
     },
     {

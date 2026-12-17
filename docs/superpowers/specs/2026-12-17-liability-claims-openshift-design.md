@@ -217,3 +217,4 @@ Where the implementation differs from the design above; the reasons are the ADRs
 - `AuthorizationSeeder` fails the deployment on a non-race save failure — ADR-011.
 - Policyholder direct grants stay enabled on `capitol-portal`; the engine (realm role `engine-user`, authorizations) is the boundary, so a policyholder gets HTTP 401 at the engine — ADR-012.
 - The portal uses Spring Boot 4.1's managed JUnit 6, other modules JUnit 5.11.4 — ADR-003.
+- Flowset Control admits only `operaton-admin` (realm role `admin`), because it calls the engine as `demo`; case handlers and the department head use Flowset Tasklist and the portal's read-only claim page (§6.2, §6.3 step 7) — ADR-013.

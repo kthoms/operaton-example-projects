@@ -1,5 +1,6 @@
-# Flowset Control (Jmix/Vaadin, schema "flowset"): staff log in with Keycloak (client flowset-control, staff only),
-# Control talks to the engine with one technical user (demo, group operaton-admin).
+# Flowset Control (Jmix/Vaadin, schema "flowset"): the administrator's console. Control talks to the engine with one
+# technical user (demo, group operaton-admin, every permission), so only administrators may log in (client
+# flowset-control, realm role admin; ADR-013). Case handlers and the department head work in Flowset Tasklist.
 #
 # OIDC without discovery: the browser goes to the external authorization endpoint, Control fetches tokens, keys and
 # user info from the internal Service (the same split Keycloak's dynamic back channel gives the portal).

@@ -20,7 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Pins the contract of {@code keycloak/capitol-realm.json}: the users and groups of the shared names table,
- * the groups claim, the engine identity-service account and the staff-only admission of the Flowset clients.
+ * the groups claim, the engine identity-service account and the admission of Flowset Control (administrators only:
+ * it calls the engine as {@code demo}; case handlers and the department head work in Flowset Tasklist with their own
+ * credentials).
  */
 class RealmIT {
 
@@ -118,7 +120,7 @@ class RealmIT {
             .body(org.hamcrest.Matchers.containsString("Kein Zugang zur Prozess-Engine."));
     }
 
-    static final String DENY_MESSAGE ="nur Mitarbeitenden der Capitol Versicherung AG";
+    static final String DENY_MESSAGE = "nur den Administratoren der Capitol Versicherung AG";
 
     @Test
     void identityPluginEndpointsWorkWithServiceAccountToken() {
@@ -138,41 +140,50 @@ class RealmIT {
     }
 
     @Test
-    void flowsetClientsAdmitStaffButNotPolicyholders() throws Exception {
-        for (String client : List.of("flowset-control", "flowset-tasklist")) {
-            Login staff = browserLogin(client, "bheisterkamp", "capitol");
-            assertThat(staff.location()).as("staff login at %s", client).contains("code=");
-            Login holder = browserLogin(client, "pwagner", "capitol");
-            assertThat(holder.status()).as("policyholder login at %s", client).isEqualTo(401);
-            assertThat(holder.location()).isNull();
-            assertThat(holder.body()).contains(DENY_MESSAGE);
+    void flowsetControlAdmitsOnlyAdministrators() throws Exception {
+        Login admin = browserLogin("flowset-control", "demo", "demo");
+        assertThat(admin.location()).as("administrator login at flowset-control").contains("code=");
+        for (String user : List.of("bheisterkamp", "bstromberg", "pwagner")) {
+            Login refused = browserLogin("flowset-control", user, "capitol");
+            assertThat(refused.status()).as("%s at flowset-control", user).isEqualTo(401);
+            assertThat(refused.location()).isNull();
+            assertThat(refused.body()).contains(DENY_MESSAGE);
         }
-        // The portal admits policyholders.
+        // Positive controls: the same staff credentials are valid (engine identity check), the portal admits policyholders.
+        assertThat(passwordGrant("operaton-identity-service", "operaton-identity-secret", "bheisterkamp", "capitol")
+            .getString("access_token")).isNotBlank();
         assertThat(browserLogin("capitol-portal", "pwagner", "capitol").location()).contains("code=");
     }
 
     @Test
-    void portalSsoSessionDoesNotAdmitPolicyholderToFlowset() throws Exception {
-        Login portal = browserLogin("capitol-portal", "pwagner", "capitol");
-        assertThat(portal.location()).contains("code=");
-        assertThat(portal.sessionCookies()).contains("KEYCLOAK_IDENTITY");
-        for (String client : List.of("flowset-control", "flowset-tasklist")) {
+    void flowsetTasklistHasNoClient() {
+        // Tasklist sends the user's HTTP Basic credentials to the engine; the realm has no client for it.
+        given().formParam("grant_type", "client_credentials").formParam("client_id", "flowset-tasklist")
+            .formParam("client_secret", "flowset-tasklist-secret")
+            .when().post(base() + "/protocol/openid-connect/token")
+            .then().statusCode(401).body("error", org.hamcrest.Matchers.equalTo("invalid_client"));
+    }
+
+    @Test
+    void portalSsoSessionDoesNotAdmitToFlowsetControl() throws Exception {
+        for (String user : List.of("pwagner", "bheisterkamp")) {
+            Login portal = browserLogin("capitol-portal", user, "capitol");
+            assertThat(portal.location()).contains("code=");
+            assertThat(portal.sessionCookies()).contains("KEYCLOAK_IDENTITY");
             HttpResponse<String> replay = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()
-                .send(HttpRequest.newBuilder(URI.create(authUrl(client))).header("Cookie", portal.sessionCookies()).GET().build(),
-                    HttpResponse.BodyHandlers.ofString());
-            assertThat(replay.headers().firstValue("Location").orElse("")).as("SSO replay at %s", client).doesNotContain("code=");
-            assertThat(replay.body()).as("SSO replay at %s", client).contains(DENY_MESSAGE);
+                .send(HttpRequest.newBuilder(URI.create(authUrl("flowset-control"))).header("Cookie", portal.sessionCookies())
+                    .GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(replay.headers().firstValue("Location").orElse("")).as("SSO replay of %s", user).doesNotContain("code=");
+            assertThat(replay.body()).as("SSO replay of %s", user).contains(DENY_MESSAGE);
         }
     }
 
     @Test
-    void flowsetClientsRefusePasswordGrant() {
-        for (String client : List.of("flowset-control", "flowset-tasklist")) {
-            given().formParam("grant_type", "password").formParam("client_id", client)
-                .formParam("client_secret", client + "-secret").formParam("username", "bheisterkamp").formParam("password", "capitol")
-                .when().post(base() + "/protocol/openid-connect/token")
-                .then().statusCode(400).body("error", org.hamcrest.Matchers.equalTo("unauthorized_client"));
-        }
+    void flowsetControlRefusesPasswordGrant() {
+        given().formParam("grant_type", "password").formParam("client_id", "flowset-control")
+            .formParam("client_secret", "flowset-control-secret").formParam("username", "demo").formParam("password", "demo")
+            .when().post(base() + "/protocol/openid-connect/token")
+            .then().statusCode(400).body("error", org.hamcrest.Matchers.equalTo("unauthorized_client"));
     }
 
     record Login(int status, String location, String body, String sessionCookies) { }

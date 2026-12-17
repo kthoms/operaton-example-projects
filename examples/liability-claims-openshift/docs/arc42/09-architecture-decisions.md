@@ -14,6 +14,7 @@
 | [010](#adr-010-documents-in-the-portal-database-with-an-internal-api) | Documents in the portal database with an internal API |
 | [011](#adr-011-authorizationseeder-fails-the-deployment) | `AuthorizationSeeder` fails the deployment on real errors |
 | [012](#adr-012-the-engine-is-the-boundary-for-policyholders) | The engine is the boundary for policyholders |
+| [013](#adr-013-flowset-control-is-the-administrators-console) | Flowset Control is the administrator's console; staff work in Tasklist |
 
 ## ADR-001: OpenShift with Kustomize instead of Docker Compose
 
@@ -328,10 +329,39 @@ to `/engine-rest` by the portal's own checks.
 ### Decision
 
 Engine authorizations (nothing for policyholders) plus the realm role `engine-user`, enforced in the identity check
-of the engine's Keycloak client (direct-grant flow `capitol-engine-direct-grant`), are the boundary. The Flowset
-clients admit staff only through the browser flow. Negative ITs prove each boundary with a positive control.
+of the engine's Keycloak client (direct-grant flow `capitol-engine-direct-grant`), are the boundary. Flowset Control
+admits administrators only through its browser flow (ADR-013). Negative ITs prove each boundary with a positive
+control.
 
 ### Consequences
 
 - A policyholder's credentials against the engine get HTTP 401 by design (not 403).
 - The realm uses `sslRequired: none` and dev passwords; do not reuse it outside a demo.
+
+## ADR-013: Flowset Control is the administrator's console
+
+### Status
+
+Accepted
+
+### Context
+
+Flowset Control talks to the engine with one technical user configured in the Deployment (`demo`, group
+`operaton-admin`, every permission), whoever is logged in to Control. Admitting all staff to Control would let a
+case handler see and change every claim, modify instances and read the history of other claim types: the engine's
+authorizations (6.2 of the design, `AuthorizationSeeder`) would not apply to anything done in Control. Flowset
+Tasklist instead sends the user's own HTTP Basic credentials to the engine.
+
+### Decision
+
+The client `flowset-control` admits only the realm role `admin`, which only the group `operaton-admin` carries
+(browser flow `capitol-admin-browser` with the gate `capitol-admin-gate`, like the engine's `engine-user` gate).
+Case handlers and the department head work in Flowset Tasklist with their own credentials and open the claim's
+documents read-only in the portal. The unused `flowset-tasklist` client is removed from the realm.
+
+### Consequences
+
+- The authorization boundaries of the design hold for every staff member; `RealmIT` pins that `bheisterkamp`,
+  `bstromberg` and policyholders are refused at Control and `demo` is admitted.
+- The department head has no Control view of the claims (no process diagrams, no overview of all instances); a
+  read-only Control for him would need Control to call the engine with the user's own identity.

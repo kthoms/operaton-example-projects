@@ -25,9 +25,9 @@ examples/liability-claims-openshift
 | **Portal** | Policyholder UI (report, list, status, upload, download); read-only claim page and document download for staff; owns policies, claims, documents, payments; internal API for the workers; engine client (`portal-service`) | `portal/` |
 | **Java worker** | Topics `policy-lookup`, `mail-send`, `payment-instruct` | `worker-java/` |
 | **Bash worker** | Topic `photo-check`: images from the portal, vision model on Ollama, `photoCheck` and `photoCheckReason` | `worker-bash/` |
-| **Flowset Control** (2) | Staff monitoring UI, incidents, administration; engine access as `demo` | `openshift/base/flowset-control.yaml` |
+| **Flowset Control** (2) | Administrator's console: monitoring, incidents, administration; engine access as `demo`, so administrators only (ADR-013) | `openshift/base/flowset-control.yaml` |
 | **Flowset Tasklist** (2) | Staff task UI; the browser sends the user's credentials to the engine | `openshift/base/flowset-tasklist.yaml` |
-| **Keycloak** (2) | Realm `capitol`: users, groups, clients, browser flow for staff | `keycloak/`, `openshift/base/keycloak.yaml` |
+| **Keycloak** (2) | Realm `capitol`: users, groups, clients, browser flow admitting administrators to Flowset Control | `keycloak/`, `openshift/base/keycloak.yaml` |
 | **PostgreSQL** | Database `capitol`, schemas `operaton`, `keycloak`, `flowset`, `portal` | `openshift/base/postgres.yaml`, `postgres/` |
 | **Mailpit** | SMTP sink and web UI | `openshift/base/mailpit.yaml` |
 

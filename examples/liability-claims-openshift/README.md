@@ -4,7 +4,8 @@ Capitol Versicherung AG, a fictional insurer, handles **private liability claims
 Operaton: a policyholder reports a damage in a small web portal, an LLM classifies the claim and assesses its
 coverage, uncovered claims are rejected by mail, covered ones are reviewed by the responsible case handler, and
 large claims need the department head's approval. The whole platform runs on a **local OpenShift cluster**
-(OpenShift Local), with the engine on WildFly, Flowset Control and Tasklist as the staff UIs, Keycloak, PostgreSQL
+(OpenShift Local), with the engine on WildFly, Flowset Tasklist for the staff and Flowset Control for the
+administrator, Keycloak, PostgreSQL
 and two replicas of every platform app.
 
 Everything a user sees is German (portal, mails, task names, forms, the LLM prompt); code, ids and this
@@ -21,8 +22,9 @@ documentation are English.
 
 - **Operaton on WildFly on OpenShift**: the `operaton/wildfly` distribution configured in `standalone.xml`
   (PostgreSQL, Keycloak identity plugin, ai-llm connector, authorizations on), two replicas on one database.
-- **Flowset Control and Tasklist** as the staff UIs on a REST-only engine, with **Keycloak** as the identity
-  provider and **engine authorizations enforced** (policyholders have no engine access at all).
+- **Flowset Tasklist and Control** on a REST-only engine: case handlers and the department head work in Tasklist
+  with their own credentials, Control is the administrator's console; **Keycloak** is the identity provider and
+  **engine authorizations are enforced** (policyholders have no engine access at all).
 - **LLM inside a business process**: the `ai-llm` connector (`llm-extract`) classifies the claim and assesses
   coverage with a JSON schema; only an explicit "not covered" ends a claim automatically.
 - **External task workers in two languages**: a Java worker (policy lookup, mails, payment) and a **Bash worker**
@@ -52,8 +54,8 @@ Namespace `capitol` on OpenShift Local; Routes use the cluster wildcard `*.apps-
 ```mermaid
 flowchart LR
     PH([Policyholder]) -->|OIDC| Portal
-    Staff([Case handler / department head]) -->|OIDC| Control[Flowset Control]
-    Staff -->|Basic| Tasklist[Flowset Tasklist]
+    Staff([Case handler / department head]) -->|Basic| Tasklist[Flowset Tasklist]
+    Admin([Administrator]) -->|OIDC| Control[Flowset Control]
     Portal -->|REST, portal-service| Engine
     Control -->|REST| Engine
     Tasklist -->|REST| Engine
@@ -160,7 +162,7 @@ Local's own; accept them once per host in the browser.
 |---|---|---|
 | Portal (policyholders; staff read claims) | https://portal.apps-crc.testing | `pwagner`, `mkoenig`, `sbecker` / `capitol`; staff read-only |
 | Flowset Tasklist (staff) | https://tasklist.apps-crc.testing | staff users / `capitol`, `demo` / `demo` |
-| Flowset Control (staff) | https://control.apps-crc.testing | staff users / `capitol`, `demo` / `demo` |
+| Flowset Control (administrator) | https://control.apps-crc.testing | `demo` / `demo` only |
 | Mailpit (every mail) | https://mailpit.apps-crc.testing | none |
 | Keycloak admin console | https://keycloak.apps-crc.testing | `admin` / `admin` |
 | Engine REST API | https://engine.apps-crc.testing/engine-rest | any realm user (HTTP Basic), staff and technical users only |
@@ -181,9 +183,9 @@ Local's own; accept them once per host in the browser.
 | `portal-service`, `worker-service` | `capitol` | `service` | Technical users of the portal and the workers |
 
 Client secrets (realm `capitol`, also dev values): `operaton-identity-service` / `operaton-identity-secret`,
-`capitol-portal` / `capitol-portal-secret`, `flowset-control` / `flowset-control-secret`, `flowset-tasklist` /
-`flowset-tasklist-secret` (realm only and unused: Tasklist runs with HTTP Basic and never uses its client); the portal-to-worker token is `capitol-internal-token`. Except for the Tasklist secret they are collected in
-`openshift/base/secrets.yaml`, which is also where to replace them. The realm sets `sslRequired: none` because it
+`capitol-portal` / `capitol-portal-secret`, `flowset-control` / `flowset-control-secret` (Tasklist has no client: it
+sends the user's HTTP Basic credentials to the engine); the portal-to-worker token is `capitol-internal-token`. They
+are collected in `openshift/base/secrets.yaml`, which is also where to replace them. The realm sets `sslRequired: none` because it
 is a development realm behind the router's TLS; do not reuse it outside a demo.
 
 <!-- verify-on-cluster -->
@@ -211,7 +213,8 @@ cluster is walked through once and the text below adjusted to what is seen.*
    `bheisterkamp` / `capitol`, open the task **Schaden prüfen**, read the KI classification and the photo check
    (advice only), open **Unterlagen im Kundenportal** (the portal shows staff the claim read-only and offers the
    photo as a download), set **Entscheidung** to **Schaden regulieren** and **Regulierungsbetrag** to `850`. Mailpit shows the
-   **Regulierung** mail to `pwagner@example.org`; Flowset Control shows the instance at `EndEvent_Settled`.
+   **Regulierung** mail to `pwagner@example.org`; Flowset Control (as `demo`) shows the instance at
+   `EndEvent_Settled`.
 2. **An uncovered claim.** As `mkoenig` (policy `PHV-100002`) report *Ich war wütend auf meinen Nachbarn und habe
    absichtlich mit einem Stein seine Fensterscheibe eingeworfen.* No case handler sees it: the classification says
    `not_covered` and Mailpit shows the **Ablehnung** mail with the model's reasoning. The same path is taken by
@@ -253,13 +256,14 @@ shortened scenario 1: it inserts the claim into the portal database, starts the 
 - **Portal**: [portal](portal) is the Spring Boot app with the policyholder UI, the internal API for the workers
   (`X-Internal-Token`) and the engine client. Staff open the claim link of their task forms there read-only and
   download the documents; reporting and uploading stay with the policyholders
-  ([SecurityConfig](portal/src/main/java/org/operaton/examples/liabilityclaimsopenshift/portal/SecurityConfig.java)). Policies, claims, documents and payments live in schema `portal`;
-  documents never become process variables (ADR-010).
+  ([SecurityConfig](portal/src/main/java/org/operaton/examples/liabilityclaimsopenshift/portal/SecurityConfig.java)).
+  Policies, claims, documents and payments live in schema `portal`; documents never become process variables
+  (ADR-010).
 - **Workers**: [worker-java](worker-java) handles `policy-lookup`, `mail-send` and `payment-instruct`;
   [worker-bash](worker-bash) handles `photo-check` with `operaton-etc.sh` (sha256-pinned) and the Ollama vision
   model. Anything the photo check cannot judge is `unclear`, never `no`.
 - **Identity and access**: [keycloak/capitol-realm.json](keycloak/capitol-realm.json) defines groups, users, the
-  four clients and the browser flow that admits only staff to the Flowset clients. See
+  three clients and the browser flow that admits only administrators (realm role `admin`) to Flowset Control. See
   [docs/arc42/08-crosscutting.md](docs/arc42/08-crosscutting.md).
 - **Deployment**: [openshift/base](openshift/base) and the overlays `demo` and `lean`;
   [openshift/render-test.sh](openshift/render-test.sh) renders both and checks replicas, pinned images, Routes and
@@ -273,7 +277,11 @@ Behaviour worth knowing:
   the portal deletes the claim while the instance keeps running without a claim.
 - **Policyholder tokens.** The client `capitol-portal` allows direct grants, so a policyholder can mint a portal
   token with a password. The boundary is the engine: policyholders lack the realm role `engine-user`, so the engine
-  identity check refuses them (HTTP 401), and the staff-only flow keeps them out of Flowset.
+  identity check refuses them (HTTP 401), and the admin-only flow keeps them out of Flowset Control.
+- **Who uses which Flowset app.** Flowset Control calls the engine as one technical user, `demo`, with every
+  permission, so it is open to administrators only (ADR-013). Case handlers and the department head use Flowset
+  Tasklist, which sends their own credentials, so the engine's authorizations apply to them; Stromberg has no
+  Control view of the claims.
 - **LLM non-determinism.** Temperature 0 and unambiguous German fixtures make the routes stable, but wording is not;
   the tests assert routes and schema validity, never sentences.
 - **Two JUnit generations.** The portal uses the JUnit 6 that Spring Boot 4.1 manages; the other modules use JUnit
