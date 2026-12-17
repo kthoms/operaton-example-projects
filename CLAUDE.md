@@ -495,7 +495,11 @@ switch with "frugal", "max parallel" or "parallel --cap=N".
 | Architectural decisions | strongest tier | n/a |
 | Implementation from an approved plan | mid tier | the plan touches a halting gate, a protected file or shared library code |
 | Research / open-ended debugging | strongest tier | n/a |
-| `<roster agent>` (one row per generated agent) | its default tier | its escalate-when rule, from `bootstrap-agents` |
+| `code-reviewer` | strongest tier | n/a |
+| `test-engineer` | mid tier | a change to a critical path, or a flaky or concurrent Testcontainers IT |
+| `security-reviewer` | strongest tier | n/a |
+| `docs-writer` | cheapest tier | the doc states a procedure others run (README walkthrough, run commands) |
+| `example-standards-reviewer` | mid tier | a new example, or a repo-wide version bump |
 
 Tier words: cheapest / mid / strongest, in this repository haiku / sonnet / opus
 (`bootstrap-agents` calls the same tiers cheapest / standard / high-reasoning). A roster row's

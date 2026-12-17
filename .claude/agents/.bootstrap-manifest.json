@@ -1,0 +1,42 @@
+[
+  {
+    "name": "code-reviewer",
+    "archetype": "code-reviewer",
+    "generated_at": "2026-12-17",
+    "survey_signals": ["Java sources under examples/*/src/main/java", "Bash scripts in scripts/ and examples/*/keycloak, nginx", "external-task worker LoanWorker.java", "no typecheck or lint command in repo"],
+    "globs_used": ["examples/*/src/main/java/**", "examples/*/worker/**", "scripts/*.sh", "examples/*/keycloak/*.sh"],
+    "commands_used": {"typecheck": "none", "lint": "none", "git": "git diff *, git log *, git show *"}
+  },
+  {
+    "name": "test-engineer",
+    "archetype": "test-engineer",
+    "generated_at": "2026-12-17",
+    "survey_signals": ["*IT classes in examples/*/src/test/java", "maven-failsafe-plugin", "Testcontainers PostgreSQL + Keycloak", "CI runs ./mvnw -B -ntp verify"],
+    "globs_used": ["examples/*/src/test/java/**", "examples/*/nginx/**", "examples/*/oauth2-proxy/**", "examples/*/keycloak/**"],
+    "commands_used": {"test": "./mvnw -B -ntp verify", "test_scoped": "./mvnw -B -ntp -Dit.test=* verify", "gradle": "./gradlew build", "gradle_scoped": "./gradlew test --tests *", "e2e": "none", "scoping": "prose only (run inside one examples/<name> folder)"}
+  },
+  {
+    "name": "security-reviewer",
+    "archetype": "security-reviewer",
+    "generated_at": "2026-12-17",
+    "survey_signals": ["nginx auth_request gateway", "oauth2-proxy", "Keycloak realm seed", "KeycloakTokenProvider.java", "tenancy not detected (single-tenant)"],
+    "globs_used": ["examples/*/nginx/**", "examples/*/oauth2-proxy/**", "examples/*/keycloak/**", "examples/**/*Token*.java", "examples/*/docker-compose.yml"],
+    "commands_used": {}
+  },
+  {
+    "name": "docs-writer",
+    "archetype": "docs-writer",
+    "generated_at": "2026-12-17",
+    "survey_signals": ["docs/ directory", "per-example README with 9 required sections", "arc42 docs under examples/*/docs/arc42", "scripts/render-bpmn.sh"],
+    "globs_used": ["docs/**", "examples/*/README.md", "examples/*/docs/arc42/**"],
+    "commands_used": {"git": "git diff *, git log *, git status", "changelog_convention": "none"}
+  },
+  {
+    "name": "example-standards-reviewer",
+    "archetype": "example-standards-reviewer (repo-specific)",
+    "generated_at": "2026-12-17",
+    "survey_signals": ["docs/EXAMPLE_STANDARDS.md sections 1-10", "AGENTS.md non-negotiable rules", "root pom.xml and settings.gradle.kts registration", "root README version table"],
+    "globs_used": ["examples/*/pom.xml", "examples/*/build.gradle.kts", "examples/*/**/*.bpmn", "examples/*/**/*.dmn", "examples/*/docker-compose.yml", "examples/*/README.md", "pom.xml", "settings.gradle.kts", "README.md", "docs/EXAMPLE_STANDARDS.md"],
+    "commands_used": {"git": "git diff *, git log *, git show *, git grep *"}
+  }
+]
