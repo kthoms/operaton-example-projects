@@ -56,7 +56,7 @@ class PhotoCheckIT {
     void noImagesGivesUnclear() throws Exception {
         String instance = claimAtPhotoCheck("Mein Hund hat ein Fahrrad beschädigt.", Map.of(), Map.of(), null);
 
-        assertUnclearWithReasonAndNoIncident(instance);
+        assertUnclearWithReasonAndNoIncident(instance, "keine Fotos");
     }
 
     /**
@@ -71,7 +71,32 @@ class PhotoCheckIT {
         noise[0] = 0; // neither the JPEG nor the PNG signature
         String instance = claimAtPhotoCheck("Mein Hund hat ein Fahrrad beschädigt.", Map.of(), Map.of(), noise);
 
-        assertUnclearWithReasonAndNoIncident(instance);
+        assertUnclearWithReasonAndNoIncident(instance, "nicht lesbar");
+        // The listing returned the inserted document and the handler skipped it: not the no-image branch.
+        assertThat(STACK.bashWorker.getLogs()).contains("is no valid JPEG/PNG, skipped");
+    }
+
+    /** A valid image and an Ollama that cannot be reached (the host does not exist): retries, then an incident. */
+    @Test
+    void ollamaUnreachableRaisesIncident() throws Exception {
+        String instance = claimAtPhotoCheck("Mein Hund hat ein Fahrrad beschädigt.",
+            Map.of("foto.png", PortalIT.PNG), Map.of("foto.png", "image/png"), null);
+
+        try {
+            await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
+                JsonPath incidents = engine().queryParam("processInstanceId", instance)
+                    .when().get("/incident").then().statusCode(200).extract().jsonPath();
+                assertThat(incidents.getList("activityId")).containsExactly("Task_CheckPhotos");
+                assertThat(incidents.getString("[0].incidentType")).isEqualTo("failedExternalTask");
+            });
+        } catch (ConditionTimeoutException e) {
+            throw new AssertionError("No incident for " + instance + "; worker log:\n" + STACK.bashWorker.getLogs(), e);
+        }
+        assertThat(engine().queryParam("processInstanceId", instance).when().get("/external-task")
+            .then().statusCode(200).extract().jsonPath().getInt("[0].retries")).isZero();
+        assertThat(engine().when().get("/process-instance/" + instance + "/variables")
+            .then().statusCode(200).extract().jsonPath().getMap("$")).doesNotContainKeys("photoCheck", "photoCheckReason");
+        assertThat(activities(instance)).containsExactly("Task_CheckPhotos");
     }
 
     @Test
@@ -87,14 +112,15 @@ class PhotoCheckIT {
         // A 3B vision model on a CPU takes minutes for the first request.
         JsonPath variables = awaitReviewTask(instance, Duration.ofMinutes(15));
         assertThat(variables.getString("photoCheck.value")).isIn("yes", "unclear");
-        assertThat(variables.getString("photoCheckReason.value")).isNotBlank();
+        assertThat(variables.getString("photoCheckReason.value")).isNotBlank()
+            .doesNotContain("keine verwertbare Antwort").doesNotContain("Keine Begründung angegeben");
         assertThat(incidents(instance)).isEmpty();
     }
 
-    private static void assertUnclearWithReasonAndNoIncident(String instance) {
+    private static void assertUnclearWithReasonAndNoIncident(String instance, String reasonPart) {
         JsonPath variables = awaitReviewTask(instance, Duration.ofSeconds(90));
         assertThat(variables.getString("photoCheck.value")).isEqualTo("unclear");
-        assertThat(variables.getString("photoCheckReason.value")).isNotBlank();
+        assertThat(variables.getString("photoCheckReason.value")).contains(reasonPart);
         assertThat(incidents(instance)).isEmpty();
     }
 
