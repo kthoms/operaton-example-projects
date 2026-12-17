@@ -11,7 +11,17 @@
     "realm": [
       {
         "name": "staff",
-        "description": "Capitol staff: case handlers, department head, administrators. Required to log in to Flowset."
+        "description": "Capitol staff: case handlers, department head, administrators. Required to log in to Flowset.",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "engine-user"
+          ]
+        }
+      },
+      {
+        "name": "engine-user",
+        "description": "May authenticate at the engine REST API (HTTP Basic, checked with a password grant of operaton-identity-service): staff and technical users, never policyholders."
       }
     ]
   },
@@ -62,7 +72,10 @@
       ]
     },
     {
-      "name": "service"
+      "name": "service",
+      "realmRoles": [
+        "engine-user"
+      ]
     }
   ],
   "users": [
@@ -308,7 +321,10 @@
       "directAccessGrantsEnabled": true,
       "serviceAccountsEnabled": true,
       "protocol": "openid-connect",
-      "fullScopeAllowed": true
+      "fullScopeAllowed": true,
+      "authenticationFlowBindingOverrides": {
+        "direct_grant": "8d2e4b1a-6f3c-4e2d-9b7a-1c5d3e6f7a02"
+      }
     },
     {
       "clientId": "capitol-portal",
@@ -512,6 +528,62 @@
           "authenticatorConfig": "capitol-deny-non-staff"
         }
       ]
+    },
+    {
+      "id": "8d2e4b1a-6f3c-4e2d-9b7a-1c5d3e6f7a02",
+      "alias": "capitol-engine-direct-grant",
+      "description": "Password grant of the engine identity client: only users with the realm role engine-user",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "direct-grant-validate-username",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "direct-grant-validate-password",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "capitol-engine-gate",
+          "requirement": "CONDITIONAL",
+          "priority": 30,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "capitol-engine-gate",
+      "description": "Denies everyone without the engine-user role",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "capitol-not-engine-user"
+        },
+        {
+          "authenticator": "deny-access-authenticator",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "capitol-deny-non-engine-user"
+        }
+      ]
     }
   ],
   "authenticatorConfig": [
@@ -526,6 +598,19 @@
       "alias": "capitol-deny-non-staff",
       "config": {
         "denyErrorMessage": "Dieser Bereich steht nur Mitarbeitenden der Capitol Versicherung AG offen."
+      }
+    },
+    {
+      "alias": "capitol-not-engine-user",
+      "config": {
+        "condUserRole": "engine-user",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "capitol-deny-non-engine-user",
+      "config": {
+        "denyErrorMessage": "Kein Zugang zur Prozess-Engine."
       }
     }
   ]
