@@ -16,8 +16,9 @@ import java.util.Optional;
 /** The portal's internal API (header {@code X-Internal-Token}). */
 public class PortalClient {
 
-    /** The policy as the portal returns it. */
-    public record Policy(String policyNumber, String holderName, String holderEmail, boolean active) {
+    /** The policy as the portal returns it; amounts in whole euros. */
+    public record Policy(String policyNumber, String holderName, String holderEmail, boolean active, long coverageSum,
+                         long deductible) {
     }
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -41,7 +42,8 @@ public class PortalClient {
         try {
             JsonNode json = JSON.readTree(response.body());
             return Optional.of(new Policy(json.path("policyNumber").asText(), json.path("holderName").asText(),
-                json.path("holderEmail").asText(), json.path("active").asBoolean()));
+                json.path("holderEmail").asText(), json.path("active").asBoolean(), json.path("coverageSum").asLong(),
+                json.path("deductible").asLong()));
         } catch (IOException e) {
             throw new IllegalStateException("Unreadable policy response: " + response.body(), e);
         }

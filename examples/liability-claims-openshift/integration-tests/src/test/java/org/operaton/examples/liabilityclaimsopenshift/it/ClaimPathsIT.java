@@ -114,6 +114,11 @@ class ClaimPathsIT {
         classifyByHand(claim, "third_party_property", "guaranteed", "Sachschaden an fremdem Eigentum.");
 
         String task = awaitReview(claim, "bheisterkamp");
+        // The policy lookup put the policy's limits into the review form (whole euros, seeded for PHV-100001).
+        Map<String, Object> form = engine(STACK, "bheisterkamp").when().get("/task/" + task + "/form-variables")
+            .then().statusCode(200).extract().jsonPath().getMap("$");
+        assertThat(((Number) value(form, "policyCoverageSum")).longValue()).isEqualTo(10_000_000L);
+        assertThat(((Number) value(form, "policyDeductible")).longValue()).isEqualTo(150L);
         // The DMN routed the claim to the case handlers of property damage.
         assertThat(demo(STACK).when().get("/process-instance/" + claim.instance() + "/variables/responsibleGroup")
             .then().statusCode(200).extract().jsonPath().getString("value")).isEqualTo("sb-sachschaden");
@@ -167,8 +172,11 @@ class ClaimPathsIT {
             .then().statusCode(200).extract().jsonPath().getMap("$")).doesNotContainKeys("reviewDecision", "settledAmount");
 
         claimAndSubmit(STACK, "bheisterkamp", review, Map.of("reviewDecision", "settle", "settledAmount", 15000));
-        claimAndSubmit(STACK, "bstromberg", awaitTask(STACK, "bstromberg", claim.instance(), "Task_ApproveLargeClaim"),
-            Map.of("approvalDecision", "approve"));
+        // The second approval starts without the first decision: nothing would route without Stromberg deciding again.
+        String secondApproval = awaitTask(STACK, "bstromberg", claim.instance(), "Task_ApproveLargeClaim");
+        assertThat(demo(STACK).when().get("/process-instance/" + claim.instance() + "/variables")
+            .then().statusCode(200).extract().jsonPath().getMap("$")).doesNotContainKey("approvalDecision");
+        claimAndSubmit(STACK, "bstromberg", secondApproval, Map.of("approvalDecision", "approve"));
 
         awaitEnd(STACK, claim.instance(), "EndEvent_Settled");
         assertThat(visited(STACK, claim.instance()).stream().filter("Task_ApproveLargeClaim"::equals)).hasSize(2);
@@ -207,6 +215,88 @@ class ClaimPathsIT {
         assertThat(incidentActivities(STACK, claim.instance())).isEmpty();
         assertThat(mails(STACK, claim.email(), claim.number())).as("no second mail").hasSize(1);
         assertThat(claim.status()).contains("Ein Sachbearbeiter prüft Ihren Schaden.").doesNotContain("Hochladen");
+    }
+
+    @Test
+    void questionToTheDepartmentHeadComesBackWithTheAnswer() throws Exception {
+        Claim claim = report("pwagner", "PHV-100001", "pwagner@example.org");
+        classifyByHand(claim, "third_party_property", "maybe", "Der Sachverhalt ist unklar.");
+
+        String question = "Fällt ein geliehenes Fahrrad unter fremdes Eigentum?";
+        claimAndSubmit(STACK, "bheisterkamp", awaitReview(claim, "bheisterkamp"),
+            Map.of("reviewDecision", "ask-department-head", "questionText", question));
+
+        // Stromberg sees the question (the case handler does not get the task) and answers it.
+        String answerTask = awaitTask(STACK, "bstromberg", claim.instance(), "Task_AnswerQuestion");
+        assertThat(engine(STACK, "bheisterkamp").queryParam("processInstanceId", claim.instance())
+            .queryParam("taskDefinitionKey", "Task_AnswerQuestion").when().get("/task").then().statusCode(200)
+            .extract().jsonPath().getList("$")).isEmpty();
+        Map<String, Object> questionForm = engine(STACK, "bstromberg").when().get("/task/" + answerTask + "/form-variables")
+            .then().statusCode(200).extract().jsonPath().getMap("$");
+        assertThat(value(questionForm, "questionText")).isEqualTo(question);
+        String answer = "Ja, geliehene Sachen sind fremdes Eigentum und gedeckt.";
+        claimAndSubmit(STACK, "bstromberg", answerTask, Map.of("departmentHeadAnswer", answer));
+
+        // Back with the case handler, who reads the answer in the review form and decides.
+        String review = awaitReview(claim, "bheisterkamp");
+        Map<String, Object> reviewForm = engine(STACK, "bheisterkamp").when().get("/task/" + review + "/form-variables")
+            .then().statusCode(200).extract().jsonPath().getMap("$");
+        assertThat(value(reviewForm, "departmentHeadAnswer")).isEqualTo(answer);
+        assertThat(visited(STACK, claim.instance()).stream().filter("Task_ReviewClaim"::equals)).hasSize(2);
+        claimAndSubmit(STACK, "bheisterkamp", review, Map.of("reviewDecision", "settle", "settledAmount", 400));
+
+        awaitEnd(STACK, claim.instance(), "EndEvent_Settled");
+        assertThat(visited(STACK, claim.instance())).containsOnlyOnce("Task_AnswerQuestion");
+        assertThat(payments(STACK, claim.number())).isEqualTo("1:400");
+    }
+
+    /**
+     * Neither 14-day timer is waited for: each is executed as {@code demo} through the job API, which runs the job as
+     * the job executor would once it is due.
+     */
+    @Test
+    void documentRequestWithoutUploadRemindsOnceThenReturnsToReview() throws Exception {
+        Claim claim = report("pwagner", "PHV-100001", "pwagner@example.org");
+        classifyByHand(claim, "third_party_property", "maybe", "Der Sachverhalt ist unklar.");
+        claimAndSubmit(STACK, "bheisterkamp", awaitReview(claim, "bheisterkamp"),
+            Map.of("reviewDecision", "request-documents", "documentRequestText", "Bitte senden Sie Fotos vom Schaden."));
+        awaitActivity(STACK, claim.instance(), "Gateway_WaitDocuments");
+        singleMail(claim, "weitere Unterlagen");
+
+        // First timeout: one reminder mail, the instance keeps waiting for the upload.
+        executeTimer(claim, "Event_FirstTimeout");
+        awaitActivity(STACK, claim.instance(), "Gateway_WaitAfterReminder");
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() ->
+            assertThat(mails(STACK, claim.email(), claim.number())).hasSize(2));
+        List<Mail> reminders = mails(STACK, claim.email(), "Erinnerung zu Ihrer Schadenmeldung " + claim.number());
+        assertThat(reminders).hasSize(1);
+        assertThat(mailText(STACK, reminders.get(0))).contains("Sehr geehrte/r Petra Wagner")
+            .contains(CapitolStack.PORTAL_BASE_URL + "/claims/" + claim.number()).doesNotContain("null");
+        assertThat(claim.status()).contains("Wir warten auf Ihre Unterlagen").contains("Hochladen");
+
+        // Second timeout: no second reminder, the case handler decides without the documents.
+        executeTimer(claim, "Event_SecondTimeout");
+        String review = awaitReview(claim, "bheisterkamp");
+        assertThat(visited(STACK, claim.instance())).containsOnlyOnce("Task_SendReminder").containsOnlyOnce("Task_CheckPhotos")
+            .doesNotContain("Event_DocumentsUploaded", "Event_DocumentsUploadedAfterReminder");
+        assertThat(mails(STACK, claim.email(), claim.number())).hasSize(2);
+        assertThat(incidentActivities(STACK, claim.instance())).isEmpty();
+
+        claimAndSubmit(STACK, "bheisterkamp", review,
+            Map.of("reviewDecision", "reject", "rejectionReason", "Die angeforderten Unterlagen sind nicht eingegangen."));
+        awaitEnd(STACK, claim.instance(), "EndEvent_Rejected");
+        assertThat(mails(STACK, claim.email(), claim.number())).hasSize(3);
+    }
+
+    /** Executes the one timer job of the instance, which must belong to {@code activityId}. */
+    private static void executeTimer(Claim claim, String activityId) {
+        List<Map<String, Object>> timers = demo(STACK).queryParam("processInstanceId", claim.instance())
+            .queryParam("timers", true).when().get("/job").then().statusCode(200).extract().jsonPath().getList("$");
+        assertThat(timers).as("timer jobs of %s", claim.instance()).hasSize(1);
+        String job = (String) timers.get(0).get("id");
+        assertThat(demo(STACK).when().get("/job-definition/" + timers.get(0).get("jobDefinitionId"))
+            .then().statusCode(200).extract().jsonPath().getString("activityId")).isEqualTo(activityId);
+        demo(STACK).when().post("/job/" + job + "/execute").then().statusCode(204);
     }
 
     @Test

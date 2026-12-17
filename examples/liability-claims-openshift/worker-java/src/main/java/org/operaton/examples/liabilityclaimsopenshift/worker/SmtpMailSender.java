@@ -10,7 +10,7 @@ import jakarta.mail.internet.MimeMessage;
 import java.util.Properties;
 
 /** Jakarta Mail over plain SMTP (no authentication, no TLS: Mailpit in the demo). */
-public class SmtpMailSender implements MailSender {
+public class SmtpMailSender {
 
     private final Session session;
     private final String from;
@@ -26,7 +26,6 @@ public class SmtpMailSender implements MailSender {
         this.from = from;
     }
 
-    @Override
     public void send(String to, String subject, String body) {
         try {
             MimeMessage message = new MimeMessage(session);

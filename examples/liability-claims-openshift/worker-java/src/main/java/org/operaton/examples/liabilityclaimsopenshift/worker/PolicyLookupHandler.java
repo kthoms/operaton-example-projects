@@ -9,8 +9,9 @@ import java.util.Optional;
 
 /**
  * Topic {@code policy-lookup}: asks the portal for the policy of {@code policyNumber}. An active policy completes the
- * task with {@code policyActive}, {@code policyholderName} and {@code policyholderEmail}; an inactive or unknown one
- * ends it with the BPMN error {@code POLICY_INACTIVE} (the process sets the rejection reason itself).
+ * task with {@code policyActive}, {@code policyholderName}, {@code policyholderEmail} and the policy's limits
+ * {@code policyCoverageSum} and {@code policyDeductible} (whole euros, shown in the review form); an inactive or
+ * unknown one ends it with the BPMN error {@code POLICY_INACTIVE} (the process sets the rejection reason itself).
  */
 public class PolicyLookupHandler implements ExternalTaskHandler {
 
@@ -43,6 +44,7 @@ public class PolicyLookupHandler implements ExternalTaskHandler {
 
     private static Map<String, Object> variables(PortalClient.Policy policy) {
         return Map.of("policyActive", policy.active(), "policyholderName", policy.holderName(),
-            "policyholderEmail", policy.holderEmail());
+            "policyholderEmail", policy.holderEmail(), "policyCoverageSum", policy.coverageSum(),
+            "policyDeductible", policy.deductible());
     }
 }

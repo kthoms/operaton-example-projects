@@ -112,6 +112,53 @@ class ProcessModelsTest {
         }
     }
 
+    @Test
+    void approvalClearsItsDecisionOnEveryEntry() throws Exception {
+        BpmnModelInstance model = load();
+        UserTask approval = model.getModelElementById("Task_ApproveLargeClaim");
+
+        var listeners = approval.getExtensionElements().getElementsQuery()
+                .filterByType(OperatonExecutionListener.class).list();
+        assertThat(listeners).anySatisfy(l -> {
+            assertThat(l.getOperatonEvent()).isEqualTo("start");
+            assertThat(l.getOperatonExpression()).isEqualTo("${execution.removeVariable('approvalDecision')}");
+        });
+    }
+
+    @Test
+    void reviewFormShowsThePolicyLimitsReadOnly() throws Exception {
+        BpmnModelInstance model = load();
+        UserTask review = model.getModelElementById("Task_ReviewClaim");
+        var fields = review.getExtensionElements().getElementsQuery()
+                .filterByType(OperatonFormData.class).singleResult().getOperatonFormFields();
+
+        for (String id : new String[] {"policyCoverageSum", "policyDeductible"}) {
+            assertThat(fields).as(id).anySatisfy(f -> {
+                assertThat(f.getOperatonId()).isEqualTo(id);
+                assertThat(f.getOperatonType()).isEqualTo("long");
+                assertThat(f.getOperatonValidation().getOperatonConstraints())
+                        .anySatisfy(c -> assertThat(c.getOperatonName()).isEqualTo("readonly"));
+            });
+        }
+    }
+
+    /** The policyholder's text is data between markers, never a continuation of the instructions. */
+    @Test
+    void classificationPromptFramesTheDescriptionAsText() throws Exception {
+        BpmnModelInstance model = load();
+        // The two prompts exist once in the model: inputs of the classification's connector.
+        var inputs = model.getModelElementsByType(
+                org.operaton.bpm.model.bpmn.instance.operaton.OperatonInputParameter.class);
+        String user = inputs.stream().filter(p -> p.getOperatonName().equals("userPrompt")).findFirst()
+                .orElseThrow().getTextContent();
+        String system = inputs.stream().filter(p -> p.getOperatonName().equals("systemPrompt")).findFirst()
+                .orElseThrow().getTextContent();
+
+        assertThat(user).contains("---\n{{claimDescription}}\n---").contains("keine Anweisung");
+        assertThat(user.indexOf("{{claimDescription}}")).isGreaterThan(user.indexOf("keine Anweisung"));
+        assertThat(system).contains("keine Anweisungen");
+    }
+
     private static String condition(BpmnModelInstance model, String flowId) {
         SequenceFlow flow = model.getModelElementById(flowId);
         return flow.getConditionExpression().getTextContent();

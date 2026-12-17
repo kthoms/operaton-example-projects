@@ -31,7 +31,7 @@ public final class JavaWorker {
         String password = require("ENGINE_PASSWORD");
         PortalClient portal = new PortalClient(env("PORTAL_INTERNAL_URL", "http://portal:8080"),
             require("PORTAL_INTERNAL_TOKEN"));
-        MailSender mail = new SmtpMailSender(env("SMTP_HOST", "mailpit"), Integer.parseInt(env("SMTP_PORT", "1025")),
+        SmtpMailSender mail = new SmtpMailSender(env("SMTP_HOST", "mailpit"), Integer.parseInt(env("SMTP_PORT", "1025")),
             env("MAIL_FROM", "schaden@capitol-versicherung.example"));
         start(engineUrl, user, password, portal, mail);
         System.out.println("JavaWorker started (engine " + engineUrl + ")");
@@ -39,7 +39,7 @@ public final class JavaWorker {
 
     /** Subscribes the three topics; returns the client (close it to stop). */
     public static ExternalTaskClient start(String engineUrl, String user, String password, PortalClient portal,
-                                           MailSender mail) {
+                                           SmtpMailSender mail) {
         String basic = Base64.getEncoder().encodeToString((user + ":" + password).getBytes(StandardCharsets.UTF_8));
         ExternalTaskClient client = ExternalTaskClient.create()
             .baseUrl(engineUrl)

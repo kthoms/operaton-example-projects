@@ -18,9 +18,9 @@ public class MailSendHandler implements ExternalTaskHandler {
 
     public static final String TOPIC = "mail-send";
 
-    private final MailSender mailSender;
+    private final SmtpMailSender mailSender;
 
-    public MailSendHandler(MailSender mailSender) {
+    public MailSendHandler(SmtpMailSender mailSender) {
         this.mailSender = mailSender;
     }
 
