@@ -40,12 +40,17 @@ dependencies {
 }
 
 tasks.test {
-    useJUnitPlatform()
+    // The llm tests (Ollama and a vision model) run only with -Pllm, and then they are the only ones, as with
+    // Maven's "-Pllm".
+    useJUnitPlatform {
+        if (project.hasProperty("llm")) includeTags("llm") else excludeTags("llm")
+    }
     // The ITs run the engine and portal images built from what those modules stage.
     dependsOn("$example:engine:stageEngine", "$example:portal:bootJar", "$example:worker-java:stageWorker")
     inputs.dir(projectDir.parentFile.resolve("engine")).withPropertyName("engineImage")
     inputs.file(projectDir.parentFile.resolve("portal/Dockerfile")).withPropertyName("portalDockerfile")
     inputs.file(projectDir.parentFile.resolve("worker-java/Dockerfile")).withPropertyName("workerDockerfile")
+    inputs.dir(projectDir.parentFile.resolve("worker-bash")).withPropertyName("bashWorkerImage")
     inputs.files(project("$example:worker-java").tasks.named("stageWorker")).withPropertyName("workerArtifacts")
     inputs.files(project("$example:portal").tasks.named("bootJar")).withPropertyName("portalJar")
     systemProperty("example.root", projectDir.parentFile.absolutePath)

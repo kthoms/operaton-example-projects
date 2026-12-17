@@ -18,6 +18,11 @@
     <testcontainers.version>1.21.3</testcontainers.version>
     <rest-assured.version>5.5.0</rest-assured.version>
     <awaitility.version>4.2.2</awaitility.version>
+    <!-- The llm tests (Ollama and a vision model, minutes and a multi-GB download) are not part of the default build.
+         "-Pllm" runs ONLY them, like "./gradlew -Pllm"; the Bash worker image has no Maven module and is built from
+         worker-bash/ by CapitolStack. -->
+    <it.groups></it.groups>
+    <it.excludedGroups>llm</it.excludedGroups>
   </properties>
 
   <dependencyManagement>
@@ -143,6 +148,8 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
         <configuration>
+          <groups>${it.groups}</groups>
+          <excludedGroups>${it.excludedGroups}</excludedGroups>
           <systemPropertyVariables>
             <example.root>${project.basedir}/..</example.root>
             <engine.artifacts>engine/target/docker</engine.artifacts>
@@ -155,4 +162,14 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <id>llm</id>
+      <properties>
+        <it.groups>llm</it.groups>
+        <it.excludedGroups></it.excludedGroups>
+      </properties>
+    </profile>
+  </profiles>
 </project>

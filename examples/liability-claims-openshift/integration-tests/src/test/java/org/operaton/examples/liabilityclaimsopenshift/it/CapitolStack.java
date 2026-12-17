@@ -1,5 +1,7 @@
 package org.operaton.examples.liabilityclaimsopenshift.it;
 
+import com.github.dockerjava.api.model.Bind;
+import com.github.dockerjava.api.model.Volume;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -21,8 +23,9 @@ import java.util.Map;
  * The Capitol stack the ITs run against: one network, PostgreSQL 16 with the schemas of every service
  * ({@code postgres/init.sql}), Keycloak on schema {@code keycloak} importing {@code keycloak/capitol-realm.json}
  * and the WildFly engine image built from {@code engine/Dockerfile} with what the build staged; optionally the
- * portal image built from {@code portal/Dockerfile}, Mailpit and the Java worker built from
- * {@code worker-java/Dockerfile}.
+ * portal image built from {@code portal/Dockerfile}, Mailpit, the Java worker built from
+ * {@code worker-java/Dockerfile}, the Bash worker built from {@code worker-bash/Dockerfile} and, started on demand by
+ * the {@code llm} tests only, Ollama.
  *
  * <p>The build passes {@code example.root} (the example's directory), {@code engine.artifacts} and
  * {@code portal.artifacts} and {@code worker.artifacts} (the staged artifacts, relative to it: {@code engine/target/docker} for Maven,
@@ -45,6 +48,14 @@ final class CapitolStack implements AutoCloseable {
     private static ImageFromDockerfile engineImage;
     private static ImageFromDockerfile portalImage;
     private static ImageFromDockerfile workerImage;
+    private static ImageFromDockerfile bashWorkerImage;
+
+    /** The vision model of the photo check, as pulled into the Ollama container and named in LLM_VISION_MODEL. */
+    static final String VISION_MODEL = "qwen2.5vl:3b";
+
+    /** Pinned Ollama release; the models live in a named volume so that they are downloaded once, not per run. */
+    static final String OLLAMA_IMAGE = "ollama/ollama:0.40.23";
+    static final String OLLAMA_MODELS_VOLUME = "capitol-ollama-models";
 
     final Network network = Network.newNetwork();
 
@@ -85,10 +96,17 @@ final class CapitolStack implements AutoCloseable {
     /** The Java worker container, once started with {@link #withJavaWorker()}. */
     GenericContainer<?> javaWorker;
 
+    /** The Bash worker container, once started with {@link #withBashWorker()}. */
+    GenericContainer<?> bashWorker;
+
+    /** Ollama (as {@code ollama} in the network), once {@link #startOllama()} was called by an llm test. */
+    GenericContainer<?> ollama;
+
     private final Map<String, String> engineEnv = new LinkedHashMap<>();
     private int engineReplicas = 1;
     private boolean withPortal;
     private boolean withJavaWorker;
+    private boolean withBashWorker;
 
     /** Sets an environment variable of every engine container, e.g. {@code OLLAMA_BASE_URL}. */
     CapitolStack withEngineEnv(String name, String value) {
@@ -115,6 +133,17 @@ final class CapitolStack implements AutoCloseable {
         return this;
     }
 
+    /**
+     * Starts the Bash worker (photo check; wired to the first engine and the portal); implies the portal. It always
+     * points at {@code http://ollama:11434/v1}: without {@link #startOllama()} that host does not exist, which the
+     * tests without a valid image never notice because the handler does not call it for them.
+     */
+    CapitolStack withBashWorker() {
+        withPortal = true;
+        withBashWorker = true;
+        return this;
+    }
+
     CapitolStack start() {
         postgres.start();
         keycloak.start();
@@ -134,7 +163,34 @@ final class CapitolStack implements AutoCloseable {
             javaWorker = javaWorker();
             javaWorker.start();
         }
+        if (withBashWorker) {
+            bashWorker = bashWorker();
+            bashWorker.start();
+        }
         return this;
+    }
+
+    /**
+     * Starts Ollama in the network and pulls {@link #VISION_MODEL} (a no-op once it is in the models volume). Only the
+     * {@code llm} tests call this; the first call downloads the model, which takes minutes.
+     */
+    @SuppressWarnings("resource")
+    synchronized void startOllama() throws Exception {
+        if (ollama != null) {
+            return;
+        }
+        GenericContainer<?> container = new GenericContainer<>(OLLAMA_IMAGE)
+            .withNetwork(network).withNetworkAliases("ollama")
+            .withExposedPorts(11434)
+            .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
+                .withBinds(new Bind(OLLAMA_MODELS_VOLUME, new Volume("/root/.ollama"))))
+            .waitingFor(Wait.forHttp("/").forPort(11434).withStartupTimeout(Duration.ofMinutes(2)));
+        container.start();
+        ollama = container;
+        var pull = container.execInContainer("ollama", "pull", VISION_MODEL);
+        if (pull.getExitCode() != 0) {
+            throw new IllegalStateException("ollama pull " + VISION_MODEL + " failed: " + pull.getStderr());
+        }
     }
 
     /** Starts one more engine container on the running stack; returns its index. */
@@ -183,6 +239,12 @@ final class CapitolStack implements AutoCloseable {
 
     @Override
     public void close() {
+        if (bashWorker != null) {
+            bashWorker.stop();
+        }
+        if (ollama != null) {
+            ollama.stop();
+        }
         if (javaWorker != null) {
             javaWorker.stop();
         }
@@ -258,6 +320,22 @@ final class CapitolStack implements AutoCloseable {
             .waitingFor(Wait.forLogMessage(".*JavaWorker started.*", 1).withStartupTimeout(Duration.ofMinutes(1)));
     }
 
+    /** The Bash worker talks to the first engine as worker-service, to the portal's internal API and (llm tests) to Ollama. */
+    @SuppressWarnings("resource")
+    private GenericContainer<?> bashWorker() {
+        return new GenericContainer<>(bashWorkerImage())
+            .withNetwork(network).withNetworkAliases("worker-bash")
+            .withEnv("ENGINE_REST_URL", "http://engine-0:8080/engine-rest")
+            .withEnv("ENGINE_USER", "worker-service").withEnv("ENGINE_PASSWORD", "capitol")
+            .withEnv("PORTAL_INTERNAL_URL", "http://portal:8080")
+            .withEnv("PORTAL_INTERNAL_TOKEN", PORTAL_TOKEN)
+            .withEnv("OLLAMA_BASE_URL", "http://ollama:11434/v1")
+            .withEnv("LLM_VISION_MODEL", VISION_MODEL)
+            // Short back-off and long-poll so that a failing task is retried (and a waiting fetch ends) quickly.
+            .withEnv("ETC_RETRY_TIMEOUT", "500").withEnv("ETC_ASYNC_RESPONSE_TIMEOUT", "5000")
+            .waitingFor(Wait.forLogMessage(".*Bash worker started.*", 1).withStartupTimeout(Duration.ofMinutes(1)));
+    }
+
     // withDockerfilePath is deprecated in favor of withDockerfile(Path), which makes the Dockerfile's directory the
     // build context; the engine image is built with the example root as context.
     @SuppressWarnings("deprecation")
@@ -304,6 +382,17 @@ final class CapitolStack implements AutoCloseable {
                 .withBuildArg("ARTIFACTS", artifacts);
         }
         return workerImage;
+    }
+
+    // Build context = the example root, as with "docker build -f worker-bash/Dockerfile ." there; only worker-bash/ is sent.
+    @SuppressWarnings("deprecation")
+    private static synchronized ImageFromDockerfile bashWorkerImage() {
+        if (bashWorkerImage == null) {
+            bashWorkerImage = new ImageFromDockerfile()
+                .withFileFromPath("worker-bash", existing(EXAMPLE_ROOT.resolve("worker-bash")))
+                .withDockerfilePath("worker-bash/Dockerfile");
+        }
+        return bashWorkerImage;
     }
 
     private static Path existing(Path path) {
