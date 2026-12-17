@@ -91,7 +91,7 @@ The system is composed of 11 Docker containers defined in `docker-compose.yml`.
 - **Source:** `engine/Dockerfile`, `engine/config/default.yml`, `engine/resources/`
 - **Responsibilities:**
   - Runs the Operaton Run distribution in REST-only mode (`--rest`).
-  - Loads `operaton-keycloak-all-2.1.0.jar` from `userlib/` for identity-provider integration.
+  - Loads `operaton-keycloak-all-2.2.0.jar` from `userlib/` for identity-provider integration.
   - Auto-deploys `loan-application.bpmn` and `risk-assessment.dmn` from `resources/`.
   - Exposes `/engine-rest` (HTTP Basic auth, validated by `KeycloakIdentityProviderPlugin`).
   - Stores all engine data in `postgres-operaton`.

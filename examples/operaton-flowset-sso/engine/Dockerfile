@@ -1,7 +1,7 @@
-FROM operaton/operaton:2.1.1
+FROM operaton/operaton:2.2.2
 
 # Keycloak identity-provider plugin (shaded "-all" jar carries its transitive deps)
-ARG KEYCLOAK_PLUGIN_VERSION=2.1.0
+ARG KEYCLOAK_PLUGIN_VERSION=2.2.0
 ADD https://repo1.maven.org/maven2/org/operaton/bpm/extension/operaton-keycloak-all/${KEYCLOAK_PLUGIN_VERSION}/operaton-keycloak-all-${KEYCLOAK_PLUGIN_VERSION}.jar \
     /operaton/configuration/userlib/operaton-keycloak-all.jar
 

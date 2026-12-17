@@ -108,8 +108,8 @@ Startup takes approximately 60–90 seconds on first run (Keycloak initialisatio
 
 ## How it works
 
-- **Engine image** — `engine/Dockerfile` builds from `operaton/operaton:2.1.1`
-  (Run distribution), downloads `operaton-keycloak-all-2.1.0.jar` into
+- **Engine image** — `engine/Dockerfile` builds from `operaton/operaton:2.2.2`
+  (Run distribution), downloads `operaton-keycloak-all-2.2.0.jar` into
   `userlib/`, and replaces the default config with `engine/config/default.yml`.
   It starts with `--rest` (no Cockpit/Tasklist/Admin WARs).
 - **Authentication** — see `docs/arc42/09-architecture-decisions.md` (ADR-001).

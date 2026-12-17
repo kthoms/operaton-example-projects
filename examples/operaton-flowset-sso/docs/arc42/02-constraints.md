@@ -6,7 +6,7 @@
 |---|---|---|
 | TC-01 | **Docker Compose only** — the stack runs exclusively via `docker compose up`. No Kubernetes, no Helm, no standalone application servers. | Keeps the example self-contained and runnable on a developer laptop. |
 | TC-02 | **JDK 21** — the worker and integration tests target Java 21 (`--release 21`). | Matches the Operaton Run distribution's embedded JVM and the project standards requirement. |
-| TC-03 | **Operaton Run distribution** — the engine image is `operaton/operaton:2.1.1` started with `--rest`. The Cockpit, Tasklist, and Admin WARs are not loaded. | The example demonstrates the REST-only deployment mode. Web-application WARs would conflict with the external-task pattern and Flowset integration. |
+| TC-03 | **Operaton Run distribution** — the engine image is `operaton/operaton:2.2.2` started with `--rest`. The Cockpit, Tasklist, and Admin WARs are not loaded. | The example demonstrates the REST-only deployment mode. Web-application WARs would conflict with the external-task pattern and Flowset integration. |
 | TC-04 | **No Spring in the worker** — `LoanWorker` is a plain Java `main` class with no Spring Boot dependency. | Demonstrates that external-task workers can be implemented in any JVM language/framework, not only Spring Boot. |
 | TC-05 | **Dual build parity** — `pom.xml` and `build.gradle.kts` must compile the same sources and run the same tests. Versions must match between both build files. | Repository standard (see `docs/EXAMPLE_STANDARDS.md §3`). |
 | TC-06 | **No H2 in integration tests** — all ITs run against real PostgreSQL via Testcontainers. | Repository standard (see `docs/EXAMPLE_STANDARDS.md §5`). |

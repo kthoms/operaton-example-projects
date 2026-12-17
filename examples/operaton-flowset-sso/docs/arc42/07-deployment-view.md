@@ -75,10 +75,10 @@ Docker Host (macOS / Linux)
 │  │  ┌───────────────────────────────────────────────────────────┐ │
 │  │  │  PROCESS ENGINE                                           │ │
 │  │  │  operaton-flowset-sso-engine:local   (operaton)            │ │
-│  │  │  Base: operaton/operaton:2.1.1 (Run distribution)        │ │
+│  │  │  Base: operaton/operaton:2.2.2 (Run distribution)        │ │
 │  │  │  - Listens: 8080/tcp (HTTP, internal only)               │ │
 │  │  │  - Mode: --rest (no Cockpit/Tasklist WARs)               │ │
-│  │  │  - Plugin: operaton-keycloak-all-2.1.0.jar               │ │
+│  │  │  - Plugin: operaton-keycloak-all-2.2.0.jar               │ │
 │  │  │  - Auth: BASIC_IDP via KeycloakIdentityProviderPlugin    │ │
 │  │  │  - DB: postgres:5432/platform (schema: operaton)          │ │
 │  │  │  - Deploys: loan-application.bpmn, risk-assessment.dmn  │ │

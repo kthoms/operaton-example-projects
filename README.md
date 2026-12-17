@@ -13,9 +13,9 @@ project means testing its processes against real integrations.
 |---|---|
 | JDK | 21 |
 | Docker | any recent version (required for tests and local run) |
-| Distribution images (`operaton/tomcat`, `operaton/wildfly`, `operaton/operaton`) | `2.1.1` |
+| Distribution images (`operaton/tomcat`, `operaton/wildfly`, `operaton/operaton`) | `2.2.2` |
 
-Pinned stack (all projects): Spring Boot **4.1.0**, Operaton **2.1.1**,
+Pinned stack (all projects): Spring Boot **4.1.0**, Operaton **2.2.2**,
 Maven Wrapper **3.9.12**, Gradle Wrapper **9.5.1**, PostgreSQL **16**.
 
 ## Using a project
