@@ -97,6 +97,9 @@ Schadendatum: {{incidentDate}}]]></operaton:inputParameter>
           <operaton:formField id="policyholderName" label="Versicherungsnehmer" type="string">
             <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
           </operaton:formField>
+          <operaton:formField id="portalClaimUrl" label="Unterlagen im Kundenportal" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
           <operaton:formField id="incidentDate" label="Schadendatum" type="string">
             <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
           </operaton:formField>
@@ -146,17 +149,24 @@ Schadendatum: {{incidentDate}}]]></operaton:inputParameter>
         <operaton:inputOutput>
           <operaton:inputParameter name="statedAmountText">${statedAmount} EUR</operaton:inputParameter>
         </operaton:inputOutput>
+        <operaton:executionListener event="start" expression="${execution.removeVariable('reviewDecision')}"/>
+        <operaton:executionListener event="start" expression="${execution.removeVariable('settledAmount')}"/>
+        <operaton:executionListener event="start" expression="${execution.removeVariable('rejectionReason')}"/>
+        <operaton:executionListener event="start" expression="${execution.removeVariable('documentRequestText')}"/>
+        <operaton:executionListener event="start" expression="${execution.removeVariable('questionText')}"/>
       </extensionElements>
       <incoming>Flow_Photos_Review</incoming>
+      <incoming>Flow_BackToReview</incoming>
       <incoming>Flow_Answer_Review</incoming>
       <incoming>Flow_SendBack</incoming>
       <incoming>Flow_SecondTimeout_Review</incoming>
       <outgoing>Flow_Review_Decision</outgoing>
     </userTask>
 
-    <exclusiveGateway id="Gateway_Decision" name="Entscheidung?" default="Flow_AskDepartmentHead">
+    <exclusiveGateway id="Gateway_Decision" name="Entscheidung?" default="Flow_BackToReview">
       <incoming>Flow_Review_Decision</incoming>
       <outgoing>Flow_AskDepartmentHead</outgoing>
+      <outgoing>Flow_BackToReview</outgoing>
       <outgoing>Flow_Settle</outgoing>
       <outgoing>Flow_Reject</outgoing>
       <outgoing>Flow_RequestDocuments</outgoing>
@@ -193,6 +203,9 @@ Schadendatum: {{incidentDate}}]]></operaton:inputParameter>
             <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
           </operaton:formField>
           <operaton:formField id="claimDescription" label="Schadenbeschreibung" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="portalClaimUrl" label="Unterlagen im Kundenportal" type="string">
             <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
           </operaton:formField>
           <operaton:formField id="settledAmountText" label="Vorgeschlagener Regulierungsbetrag" type="string">
@@ -334,16 +347,19 @@ Schadendatum: {{incidentDate}}]]></operaton:inputParameter>
     <sequenceFlow id="Flow_Responsibility_Photos" sourceRef="Task_DetermineResponsibility" targetRef="Task_CheckPhotos"/>
     <sequenceFlow id="Flow_Photos_Review" sourceRef="Task_CheckPhotos" targetRef="Task_ReviewClaim"/>
     <sequenceFlow id="Flow_Review_Decision" sourceRef="Task_ReviewClaim" targetRef="Gateway_Decision"/>
-    <sequenceFlow id="Flow_AskDepartmentHead" name="Rückfrage" sourceRef="Gateway_Decision" targetRef="Task_AnswerQuestion"/>
+    <sequenceFlow id="Flow_AskDepartmentHead" name="Rückfrage" sourceRef="Gateway_Decision" targetRef="Task_AnswerQuestion">
+      <conditionExpression xsi:type="tFormalExpression">${reviewDecision == 'ask-department-head' &amp;&amp; !empty execution.getVariable('questionText')}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_BackToReview" name="unvollständige Eingabe" sourceRef="Gateway_Decision" targetRef="Task_ReviewClaim"/>
     <sequenceFlow id="Flow_Answer_Review" sourceRef="Task_AnswerQuestion" targetRef="Task_ReviewClaim"/>
     <sequenceFlow id="Flow_Settle" name="regulieren" sourceRef="Gateway_Decision" targetRef="Gateway_LargeClaim">
-      <conditionExpression xsi:type="tFormalExpression">${reviewDecision == 'settle'}</conditionExpression>
+      <conditionExpression xsi:type="tFormalExpression">${reviewDecision == 'settle' &amp;&amp; !empty execution.getVariable('settledAmount') &amp;&amp; execution.getVariable('settledAmount') &gt; 0}</conditionExpression>
     </sequenceFlow>
     <sequenceFlow id="Flow_Reject" name="ablehnen" sourceRef="Gateway_Decision" targetRef="Task_SendRejectionMail">
-      <conditionExpression xsi:type="tFormalExpression">${reviewDecision == 'reject'}</conditionExpression>
+      <conditionExpression xsi:type="tFormalExpression">${reviewDecision == 'reject' &amp;&amp; !empty execution.getVariable('rejectionReason')}</conditionExpression>
     </sequenceFlow>
     <sequenceFlow id="Flow_RequestDocuments" name="Unterlagen anfordern" sourceRef="Gateway_Decision" targetRef="Task_SendDocumentRequest">
-      <conditionExpression xsi:type="tFormalExpression">${reviewDecision == 'request-documents'}</conditionExpression>
+      <conditionExpression xsi:type="tFormalExpression">${reviewDecision == 'request-documents' &amp;&amp; !empty execution.getVariable('documentRequestText')}</conditionExpression>
     </sequenceFlow>
     <sequenceFlow id="Flow_LargeClaim" name="ab 10.000 €" sourceRef="Gateway_LargeClaim" targetRef="Task_ApproveLargeClaim">
       <conditionExpression xsi:type="tFormalExpression">${settledAmount &gt;= 10000}</conditionExpression>
@@ -545,6 +561,15 @@ Schadendatum: {{incidentDate}}]]></operaton:inputParameter>
         <di:waypoint x="1150" y="300"/>
         <bpmndi:BPMNLabel>
           <dc:Bounds x="1156" y="335" width="60" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_BackToReview_di" bpmnElement="Flow_BackToReview">
+        <di:waypoint x="1150" y="425"/>
+        <di:waypoint x="1150" y="450"/>
+        <di:waypoint x="1030" y="450"/>
+        <di:waypoint x="1030" y="440"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1055" y="455" width="95" height="28"/>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_Answer_Review_di" bpmnElement="Flow_Answer_Review">

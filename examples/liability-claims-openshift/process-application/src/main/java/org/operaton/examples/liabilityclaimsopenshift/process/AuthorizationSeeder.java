@@ -3,8 +3,11 @@ package org.operaton.examples.liabilityclaimsopenshift.process;
 import static org.operaton.bpm.engine.authorization.Authorization.ANY;
 
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.operaton.bpm.engine.AuthorizationService;
 import org.operaton.bpm.engine.ProcessEngine;
+import org.operaton.bpm.engine.ProcessEngineException;
 import org.operaton.bpm.engine.authorization.Authorization;
 import org.operaton.bpm.engine.authorization.AuthorizationQuery;
 import org.operaton.bpm.engine.authorization.Permission;
@@ -16,11 +19,14 @@ import org.operaton.bpm.engine.authorization.Resources;
  * Seeds the engine authorizations of the Capitol claims example (design spec section 6.2).
  *
  * <p>Idempotent: a grant that exists is left alone, a grant missing some of the wanted permissions
- * is extended, nothing is ever removed. Policyholders ({@code versicherungsnehmer}) get nothing.
+ * is extended, nothing is ever removed. Safe for several engine replicas seeding at once: a lost
+ * create race is merged, a failed save is logged and never fails the deployment. Policyholders ({@code versicherungsnehmer}) get nothing.
  * Task access of the case handler groups comes from the candidate group of the task itself, so
  * there is deliberately no blanket task READ for them.
  */
 public final class AuthorizationSeeder {
+
+    private static final Logger LOG = Logger.getLogger(AuthorizationSeeder.class.getName());
 
     static final String PROCESS_KEY = "liability-claim";
 
@@ -67,29 +73,55 @@ public final class AuthorizationSeeder {
 
     private static void grant(AuthorizationService service, Identity identity, Resource resource,
             String resourceId, Permission... wanted) {
-        Authorization existing = identity.query(service)
-                .resourceType(resource)
-                .resourceId(resourceId)
-                .singleResult();
-        if (existing == null) {
+        List<Authorization> existing = find(service, identity, resource, resourceId);
+        if (existing.isEmpty()) {
             Authorization created = service.createNewAuthorization(Authorization.AUTH_TYPE_GRANT);
             identity.assignTo(created);
             created.setResource(resource);
             created.setResourceId(resourceId);
             created.setPermissions(wanted);
-            service.saveAuthorization(created);
-            return;
+            try {
+                service.saveAuthorization(created);
+                return;
+            } catch (ProcessEngineException e) {
+                // A second engine replica seeds at the same time: its grant won. Merge into it instead.
+                LOG.log(Level.INFO, "Grant for {0} on {1}/{2} was created concurrently, merging",
+                        new Object[] {identity.id(), resource.resourceName(), resourceId});
+                existing = find(service, identity, resource, resourceId);
+                if (existing.isEmpty()) {
+                    LOG.log(Level.WARNING, "Grant for " + identity.id() + " on " + resource.resourceName() + "/"
+                            + resourceId + " could not be created", e);
+                    return;
+                }
+            }
         }
+        // Duplicates of a grant (should not exist) are tolerated: the first one is completed.
+        Authorization target = existing.get(0);
+        if (mergePermissions(target, wanted)) {
+            try {
+                service.saveAuthorization(target);
+            } catch (ProcessEngineException e) {
+                LOG.log(Level.WARNING, "Grant for " + identity.id() + " on " + resource.resourceName() + "/"
+                        + resourceId + " could not be completed, continuing", e);
+            }
+        }
+    }
+
+    private static List<Authorization> find(AuthorizationService service, Identity identity, Resource resource,
+            String resourceId) {
+        return identity.query(service).resourceType(resource).resourceId(resourceId).list();
+    }
+
+    /** Adds the wanted permissions the authorization lacks; returns whether it changed. Never removes. */
+    static boolean mergePermissions(Authorization authorization, Permission... wanted) {
         boolean changed = false;
         for (Permission permission : wanted) {
-            if (!existing.isPermissionGranted(permission)) {
-                existing.addPermission(permission);
+            if (!authorization.isPermissionGranted(permission)) {
+                authorization.addPermission(permission);
                 changed = true;
             }
         }
-        if (changed) {
-            service.saveAuthorization(existing);
-        }
+        return changed;
     }
 
     /** A user or a group, the two kinds of grantee. */
