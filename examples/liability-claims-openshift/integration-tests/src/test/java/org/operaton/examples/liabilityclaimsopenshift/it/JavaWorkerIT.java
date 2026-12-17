@@ -70,8 +70,9 @@ class JavaWorkerIT {
             throw new AssertionError("Claim " + claim + " did not end rejected; worker log:\n" + STACK.javaWorker.getLogs(), e);
         }
 
-        // Only the mail of this claim: the other tests' claims send none to sbecker.
-        List<String> ids = await().atMost(Duration.ofSeconds(30)).until(() -> mailsTo("sbecker@example.org"), mails -> !mails.isEmpty());
+        // The end event is reached only after mail-send completed: exactly one mail to sbecker by now (the other
+        // tests' claims send none to sbecker), and no later duplicate.
+        List<String> ids = mailsTo("sbecker@example.org");
         assertThat(ids).hasSize(1);
         JsonPath mail = mailpit().when().get("/api/v1/message/" + ids.get(0)).then().statusCode(200).extract().jsonPath();
         assertThat(mail.getString("Subject")).contains(claim);
@@ -84,6 +85,36 @@ class JavaWorkerIT {
             .then().statusCode(200).extract().jsonPath();
         assertThat(variables.getList("name")).contains("policyActive", "rejectionReason");
         assertThat(variables.getString("find { it.name == 'policyActive' }.value")).isEqualTo("false");
+    }
+
+    @Test
+    void aFailingTaskIsRetriedThreeTimesAndEndsInAnIncident() {
+        // No claimNumber: the rejection mail cannot be rendered, mail-send must fail loudly (no mail with "null").
+        String body = """
+            {"businessKey": "FAILURE-PATH", "variables": {
+              "policyNumber": {"value": "PHV-100003", "type": "String"},
+              "policyholderEmail": {"value": "failure@example.org", "type": "String"}}}""";
+        String instance = engine().contentType("application/json").body(body)
+            .when().post("/process-definition/key/liability-claim/start").then().statusCode(200)
+            .extract().path("id");
+
+        try {
+            await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
+                JsonPath incidents = engine().queryParam("processInstanceId", instance)
+                    .when().get("/incident").then().statusCode(200).extract().jsonPath();
+                assertThat(incidents.getList("activityId")).containsExactly("Task_SendRejectionMail");
+                assertThat(incidents.getString("[0].incidentType")).isEqualTo("failedExternalTask");
+            });
+        } catch (ConditionTimeoutException e) {
+            throw new AssertionError("No incident for " + instance + "; worker log:\n" + STACK.javaWorker.getLogs(), e);
+        }
+        JsonPath task = engine().queryParam("processInstanceId", instance)
+            .when().get("/external-task").then().statusCode(200).extract().jsonPath();
+        assertThat(task.getInt("[0].retries")).isZero();
+        assertThat(task.getString("[0].errorMessage")).contains("claimNumber");
+        // The retries counted down 2, 1, 0 and nothing was mailed.
+        assertThat(STACK.javaWorker.getLogs()).contains("(2 retries left)").contains("(1 retries left)").contains("(0 retries left)");
+        assertThat(mailsTo("failure@example.org")).isEmpty();
     }
 
     @Test

@@ -10,6 +10,9 @@ import java.util.Map;
  * Topic {@code mail-send}: renders the template named by the task-local variable {@code mailTemplate} with the
  * claim's variables and sends it to {@code policyholderEmail}. A missing variable fails the task (and, after the
  * retries, ends in an incident) instead of sending an incomplete mail.
+ *
+ * <p>Delivery is at-least-once, a conscious choice: if the mail is sent but the completion is lost (or the lock
+ * expires), the retry sends it again; a duplicate mail is preferred over a lost one.
  */
 public class MailSendHandler implements ExternalTaskHandler {
 

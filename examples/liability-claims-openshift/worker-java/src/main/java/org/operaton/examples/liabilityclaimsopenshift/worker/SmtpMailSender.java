@@ -32,7 +32,7 @@ public class SmtpMailSender implements MailSender {
             MimeMessage message = new MimeMessage(session);
             message.setFrom(new InternetAddress(from, "Capitol Versicherung AG", "UTF-8"));
             message.setRecipient(Message.RecipientType.TO, new InternetAddress(to));
-            message.setSubject(subject, "UTF-8");
+            message.setSubject(subject.replaceAll("[\\r\\n]+", " ").strip(), "UTF-8"); // no header injection
             message.setText(body, "UTF-8");
             Transport.send(message);
         } catch (MessagingException | java.io.UnsupportedEncodingException e) {

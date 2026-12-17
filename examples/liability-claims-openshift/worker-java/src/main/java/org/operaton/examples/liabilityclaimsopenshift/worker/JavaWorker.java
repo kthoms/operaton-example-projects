@@ -12,12 +12,14 @@ import java.util.Base64;
  * Plain-Java external task worker of the Capitol claim process: {@code policy-lookup}, {@code mail-send} and
  * {@code payment-instruct}. A failing handler reports the failure with 3 attempts and a back-off of 10 seconds;
  * the engine opens an incident when they are used up. Configuration from the environment: ENGINE_REST_URL,
- * ENGINE_USER, ENGINE_PASSWORD, PORTAL_INTERNAL_URL, PORTAL_INTERNAL_TOKEN, SMTP_HOST, SMTP_PORT, MAIL_FROM.
+ * ENGINE_USER, ENGINE_PASSWORD, PORTAL_INTERNAL_URL, PORTAL_INTERNAL_TOKEN, SMTP_HOST, SMTP_PORT, MAIL_FROM, RETRY_BACKOFF_MS (default 10000).
  */
 public final class JavaWorker {
 
     static final int ATTEMPTS = 3;
-    static final long RETRY_TIMEOUT_MILLIS = 10_000;
+    static final long DEFAULT_RETRY_TIMEOUT_MILLIS = 10_000;
+    /** Back-off between attempts; RETRY_BACKOFF_MS overrides the default of 10 s (the ITs use a short one). */
+    static final long RETRY_TIMEOUT_MILLIS = Long.parseLong(env("RETRY_BACKOFF_MS", Long.toString(DEFAULT_RETRY_TIMEOUT_MILLIS)));
     static final long LOCK_DURATION_MILLIS = 30_000;
 
     private JavaWorker() {

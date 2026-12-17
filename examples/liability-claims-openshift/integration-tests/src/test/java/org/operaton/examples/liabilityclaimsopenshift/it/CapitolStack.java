@@ -253,6 +253,8 @@ final class CapitolStack implements AutoCloseable {
             .withEnv("PORTAL_INTERNAL_URL", "http://portal:8080")
             .withEnv("PORTAL_INTERNAL_TOKEN", PORTAL_TOKEN)
             .withEnv("SMTP_HOST", "mailpit").withEnv("SMTP_PORT", "1025")
+            // Short back-off so that the failure-path IT exhausts the 3 attempts quickly (production default: 10 s).
+            .withEnv("RETRY_BACKOFF_MS", "500")
             .waitingFor(Wait.forLogMessage(".*JavaWorker started.*", 1).withStartupTimeout(Duration.ofMinutes(1)));
     }
 
