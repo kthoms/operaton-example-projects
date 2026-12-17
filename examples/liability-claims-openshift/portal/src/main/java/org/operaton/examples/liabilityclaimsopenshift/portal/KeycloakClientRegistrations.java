@@ -1,12 +1,14 @@
 package org.operaton.examples.liabilityclaimsopenshift.portal;
 
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.ClientRegistrations;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.Map;
 
 /**
@@ -29,6 +31,8 @@ class KeycloakClientRegistrations implements ClientRegistrationRepository {
 
     static final String REGISTRATION_ID = "keycloak";
 
+    private static final Duration TIMEOUT = Duration.ofSeconds(10);
+
     private static final ParameterizedTypeReference<Map<String, Object>> JSON_OBJECT = new ParameterizedTypeReference<>() {
     };
 
@@ -38,7 +42,11 @@ class KeycloakClientRegistrations implements ClientRegistrationRepository {
 
     KeycloakClientRegistrations(PortalProperties properties, RestClient.Builder builder) {
         this.properties = properties;
-        this.http = builder.build();
+        // A login waits for this request: an unreachable or hanging Keycloak fails it in seconds, not minutes.
+        SimpleClientHttpRequestFactory requests = new SimpleClientHttpRequestFactory();
+        requests.setConnectTimeout(TIMEOUT);
+        requests.setReadTimeout(TIMEOUT);
+        this.http = builder.requestFactory(requests).build();
     }
 
     @Override

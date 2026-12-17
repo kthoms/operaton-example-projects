@@ -98,7 +98,7 @@ for model in "$(oc get configmap capitol-config -o jsonpath='{.data.LLM_TEXT_MOD
     sh "$ollama_url" "$model"; then
     ok "model $model at $ollama_url"
   else
-    fail "model $model not available at $ollama_url from the cluster (OLLAMA_HOST=0.0.0.0? ollama pull $model?)"
+    fail "model $model not available at $ollama_url from the cluster (crc config get host-network-access? ollama pull $model?)"
   fi
 done
 

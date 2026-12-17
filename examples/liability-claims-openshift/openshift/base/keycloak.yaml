@@ -1,6 +1,8 @@
-# Keycloak in production mode on schema "keycloak", clustered: the replicas find each other through DNS on the
-# headless Service keycloak-discovery (JGroups stack "kubernetes") and share sessions in Infinispan, so a login
-# survives the loss of a pod. The realm is imported from the ConfigMap capitol-realm when it does not exist yet.
+# Keycloak in production mode on schema "keycloak", clustered: the replicas find each other through the database
+# (JGroups stack jdbc-ping, Keycloak's default: each pod registers its address in a table of schema "keycloak") and
+# share sessions in Infinispan, so a login survives the loss of a pod. The pods talk to each other directly on the
+# JGroups ports 7800 and 57800 (no NetworkPolicy in the project restricts it). The realm is imported from the
+# ConfigMap capitol-realm when it does not exist yet.
 #
 # Hostname: the issuer and the browser endpoints are always https://keycloak.apps-crc.testing (the edge-TLS Route,
 # KC_HOSTNAME), whoever asks. The back channel is dynamic (KC_HOSTNAME_BACKCHANNEL_DYNAMIC): pods talk to
@@ -17,21 +19,6 @@ spec:
     - name: http
       port: 8080
       targetPort: http
----
-# JGroups discovery: every Keycloak pod, ready or not (a starting pod must find the cluster to join it).
-apiVersion: v1
-kind: Service
-metadata:
-  name: keycloak-discovery
-spec:
-  clusterIP: None
-  publishNotReadyAddresses: true
-  selector:
-    app.kubernetes.io/name: keycloak
-  ports:
-    - name: jgroups
-      port: 7800
-      targetPort: jgroups
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -58,6 +45,8 @@ spec:
               containerPort: 9000
             - name: jgroups
               containerPort: 7800
+            - name: jgroups-fd
+              containerPort: 57800
           env:
             - name: KC_DB
               value: postgres
@@ -84,12 +73,12 @@ spec:
               value: "true"
             - name: KC_HEALTH_ENABLED
               value: "true"
+            # Distributed caches (the production default, named here because the replicas depend on it).
             - name: KC_CACHE
               value: ispn
-            - name: KC_CACHE_STACK
-              value: kubernetes
-            - name: JAVA_OPTS_APPEND
-              value: -Djgroups.dns.query=keycloak-discovery.capitol.svc.cluster.local
+            # Heap 55 % of the limit (Keycloak's default 70 % leaves too little for metaspace and threads in 896Mi).
+            - name: JAVA_OPTS_KC_HEAP
+              value: -XX:MaxRAMPercentage=55 -XX:InitialRAMPercentage=40
           startupProbe:
             httpGet: { path: /health/started, port: management }
             periodSeconds: 5

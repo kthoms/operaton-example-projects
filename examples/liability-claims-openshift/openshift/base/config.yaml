@@ -1,5 +1,6 @@
 # Settings shared by several components. Ollama runs on the Mac, not in the cluster: OpenShift Local resolves
-# host.crc.testing to the host, where Ollama must listen on all interfaces (OLLAMA_HOST=0.0.0.0, see deploy.sh).
+# host.crc.testing to its user-network gateway, which forwards to the Mac's localhost when the cluster runs with
+# host-network-access (deploy.sh sets it); Ollama itself stays on 127.0.0.1.
 apiVersion: v1
 kind: ConfigMap
 metadata:

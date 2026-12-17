@@ -31,7 +31,7 @@ abstract class PortalTestBase {
     static final String TOKEN = "test-internal-token";
 
     @SuppressWarnings("resource")
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16.16-alpine");
 
     static {
         POSTGRES.start();

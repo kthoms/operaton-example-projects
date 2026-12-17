@@ -10,8 +10,8 @@
 #                          needed for the first "crc start" only; also read from CRC_PULL_SECRET_FILE. The secret
 #                          is passed to crc and never stored by this script.
 #
-# Needs: crc (OpenShift Local), JDK 21 (the Maven wrapper builds the artifacts), Ollama on this Mac listening on all
-# interfaces with the models of openshift/base/config.yaml, and the volume /Volumes/SSD990 (the CRC VM and the
+# Needs: crc (OpenShift Local), JDK 21 (the Maven wrapper builds the artifacts), Ollama on this Mac (on localhost, as
+# installed) with the models of openshift/base/config.yaml, and the volume /Volumes/SSD990 (the CRC VM and the
 # models live there, never on the internal disk).
 set -euo pipefail
 
@@ -74,16 +74,12 @@ if command -v colima >/dev/null && colima status >/dev/null 2>&1; then
   warn "Colima is running and holds its memory (8 GB); the cluster needs 16 GB. Stop it with: colima stop"
 fi
 
-# Ollama runs on the Mac; the pods reach it as host.crc.testing, so it must listen on all interfaces. That exposes
-# its API (no authentication) to the local network too, unless the macOS firewall blocks it.
+# Ollama runs on the Mac and stays on localhost: the pods reach it as host.crc.testing, which OpenShift Local's user
+# network (gvproxy) forwards to the Mac's 127.0.0.1 once host-network-access is on (set below). Nothing is opened to
+# the local network.
 command -v ollama >/dev/null || die "ollama not found: install Ollama (https://ollama.com/download)."
-ollama list >/dev/null 2>&1 || die "Ollama is not running: start the Ollama app."
-listeners="$(lsof -nP -iTCP:11434 -sTCP:LISTEN 2>/dev/null || true)"
-if ! grep -E '(\*|0\.0\.0\.0|\[::\]):11434' <<<"$listeners" >/dev/null; then
-  die "Ollama listens on localhost only; the cluster cannot reach it. For the Ollama app run
-    launchctl setenv OLLAMA_HOST 0.0.0.0
-  and restart the app (for 'ollama serve': OLLAMA_HOST=0.0.0.0 ollama serve)."
-fi
+curl -fsS --max-time 5 http://127.0.0.1:11434/api/tags >/dev/null 2>&1 ||
+  die "Ollama does not answer on 127.0.0.1:11434: start the Ollama app."
 models_dir="$(launchctl getenv OLLAMA_MODELS 2>/dev/null || true)"
 models_dir="${models_dir:-$HOME/.ollama/models}"
 [[ "$(cd "$models_dir" 2>/dev/null && pwd -P)" == "$SSD"/* ]] ||
@@ -95,15 +91,20 @@ done < <(sed -nE 's/^ *LLM_(TEXT|VISION)_MODEL: *//p' openshift/base/config.yaml
 
 # --- Cluster ---------------------------------------------------------------------------------------------------
 
-step "OpenShift Local: 16 GB, 6 CPUs"
+step "OpenShift Local: 16 GB, 6 CPUs, access to the host's localhost (Ollama)"
 crc config set memory 16384 >/dev/null
 crc config set cpus 6 >/dev/null
+host_network_access_before="$(crc config get host-network-access 2>/dev/null || true)"
+crc config set host-network-access true >/dev/null
 # Without a recorded answer, crc setup asks interactively whether to send usage data; the answer here is no.
 telemetry="$(crc config get consent-telemetry 2>/dev/null || true)"
 grep -Eq '(yes|no)$' <<<"$telemetry" || crc config set consent-telemetry no >/dev/null
 crc setup --check-only >/dev/null 2>&1 || crc setup
 
 status="$(crc status -o json 2>/dev/null || true)"
+if [[ "$(jq -r '.crcStatus // empty' <<<"$status" 2>/dev/null)" == "Running" && "$host_network_access_before" != *true ]]; then
+  die "host-network-access was just switched on; it takes effect when the VM starts. Run: crc stop && ./deploy.sh"
+fi
 if [[ "$(jq -r '.openshiftStatus // empty' <<<"$status" 2>/dev/null)" != "Running" ]]; then
   step "Starting the cluster (takes several minutes)"
   if [[ -n "$pull_secret_file" ]]; then
@@ -135,10 +136,13 @@ oc get deployment engine >/dev/null 2>&1 && redeploy=true
 
 step "Building the images in the cluster"
 oc apply -k "openshift/overlays/$overlay" -l app.kubernetes.io/component=image-build
+contexts="$(mktemp -d)"
+trap 'rm -rf "$contexts"' EXIT
 for image in "${BUILT_IMAGES[@]}"; do
   # The build context is what the Dockerfile copies: the module directory without its sources and build output,
   # plus what Maven staged in <module>/target/docker (rooted at the example root, like "docker build -f").
-  context="$(mktemp -d)"
+  context="$contexts/$image"
+  mkdir "$context"
   tar -cf - --exclude "$image/src" --exclude "$image/target" --exclude "$image/build" "$image" | tar -xf - -C "$context"
   if [[ "$image" != worker-bash ]]; then
     [[ -d "$image/target/docker" ]] || die "$image/target/docker is missing; the Maven build did not stage it."
@@ -146,7 +150,6 @@ for image in "${BUILT_IMAGES[@]}"; do
   fi
   echo "--- $image"
   oc start-build "$image" --from-dir="$context" --follow --wait
-  rm -rf "$context"
 done
 
 # --- Platform --------------------------------------------------------------------------------------------------

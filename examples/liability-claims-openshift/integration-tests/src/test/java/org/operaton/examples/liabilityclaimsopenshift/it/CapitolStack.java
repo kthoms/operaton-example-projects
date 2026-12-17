@@ -63,7 +63,7 @@ final class CapitolStack implements AutoCloseable {
     final Network network = Network.newNetwork();
 
     @SuppressWarnings("resource")
-    final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+    final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16.16-alpine")
         .withNetwork(network).withNetworkAliases("postgres")
         .withDatabaseName(DATABASE).withUsername("postgres").withPassword("postgres")
         .withEnv("OPERATON_DB_PASSWORD", "operaton").withEnv("KEYCLOAK_DB_PASSWORD", "keycloak")
