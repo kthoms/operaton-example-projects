@@ -80,14 +80,24 @@ class EngineClientTest {
             .isInstanceOf(EngineClient.EngineException.class);
     }
 
+    /**
+     * The history REST resource of a process instance has no end activity: a COMPLETED instance is asked for its
+     * finished end event in the activity history instead.
+     */
     private void history(String state, String endActivityId, String unfinishedActivityId) {
         engine.reset();
         engine.expect(requestTo(org.hamcrest.Matchers.startsWith("http://engine/engine-rest/history/process-instance")))
             .andExpect(queryParam("processInstanceBusinessKey", "CLM-2026-000007"))
             .andExpect(queryParam("processDefinitionKey", "liability-claim"))
             .andExpect(header("Authorization", BASIC))
-            .andRespond(withSuccess("[{\"id\":\"pi-1\",\"state\":\"" + state + "\",\"endActivityId\":"
-                + (endActivityId == null ? "null" : "\"" + endActivityId + "\"") + "}]", MediaType.APPLICATION_JSON));
+            .andRespond(withSuccess("[{\"id\":\"pi-1\",\"state\":\"" + state + "\"}]", MediaType.APPLICATION_JSON));
+        if (endActivityId != null) {
+            engine.expect(requestTo(org.hamcrest.Matchers.startsWith("http://engine/engine-rest/history/activity-instance")))
+                .andExpect(queryParam("processInstanceId", "pi-1"))
+                .andExpect(queryParam("activityType", "noneEndEvent"))
+                .andExpect(queryParam("finished", "true"))
+                .andRespond(withSuccess("[{\"activityId\":\"" + endActivityId + "\"}]", MediaType.APPLICATION_JSON));
+        }
         if (unfinishedActivityId != null) {
             engine.expect(requestTo(org.hamcrest.Matchers.startsWith("http://engine/engine-rest/history/activity-instance")))
                 .andExpect(queryParam("processInstanceId", "pi-1"))
@@ -99,9 +109,9 @@ class EngineClientTest {
     @Test
     void statusIsDerivedFromHistoryByBusinessKey() {
         history("COMPLETED", "EndEvent_Settled", null);
-        assertThat(client.status("CLM-2026-000007").text()).contains("reguliert");
+        assertThat(client.status("CLM-2026-000007").text()).isEqualTo("Ihr Schaden wurde reguliert.");
         history("COMPLETED", "EndEvent_Rejected", null);
-        assertThat(client.status("CLM-2026-000007").text()).contains("abgelehnt");
+        assertThat(client.status("CLM-2026-000007").text()).isEqualTo("Ihre Schadenmeldung wurde abgelehnt.");
         history("ACTIVE", null, "Task_ReviewClaim");
         EngineClient.ClaimStatus inReview = client.status("CLM-2026-000007");
         assertThat(inReview.text()).contains("Sachbearbeiter");

@@ -94,7 +94,7 @@ class EngineClient {
             Map<String, Object> instance = instances.get(0);
             return switch (String.valueOf(instance.get("state"))) {
                 case "ACTIVE" -> activeStatus(String.valueOf(instance.get("id")));
-                case "COMPLETED" -> switch (String.valueOf(instance.get("endActivityId"))) {
+                case "COMPLETED" -> switch (endEvent(String.valueOf(instance.get("id")))) {
                     case "EndEvent_Settled" -> new ClaimStatus("Ihr Schaden wurde reguliert.", false);
                     case "EndEvent_Rejected" -> new ClaimStatus("Ihre Schadenmeldung wurde abgelehnt.", false);
                     default -> new ClaimStatus("Die Bearbeitung ist abgeschlossen.", false);
@@ -104,6 +104,18 @@ class EngineClient {
         } catch (RestClientException e) {
             throw new EngineException("Reading the status of " + claimNumber + " failed", e);
         }
+    }
+
+    /**
+     * The id of the end event a completed instance reached. The history of a process instance does not carry it
+     * (there is no {@code endActivityId} in the REST resource), the finished end event in the activity history does.
+     */
+    private String endEvent(String processInstanceId) {
+        List<Map<String, Object>> ends = rest.get().uri(uri -> uri.path("/history/activity-instance")
+                .queryParam("processInstanceId", processInstanceId).queryParam("activityType", "noneEndEvent")
+                .queryParam("finished", true).build())
+            .retrieve().body(LIST_OF_MAPS);
+        return ends == null || ends.isEmpty() ? "" : String.valueOf(ends.get(0).get("activityId"));
     }
 
     private ClaimStatus activeStatus(String processInstanceId) {
