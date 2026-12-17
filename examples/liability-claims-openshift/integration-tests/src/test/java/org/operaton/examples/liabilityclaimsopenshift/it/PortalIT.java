@@ -2,16 +2,14 @@ package org.operaton.examples.liabilityclaimsopenshift.it;
 
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
-import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
 import java.util.Map;
 
-import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.operaton.examples.liabilityclaimsopenshift.it.ClaimSupport.*;
 
 /**
  * The portal container against the real PostgreSQL, Keycloak (OIDC login through the realm's form) and engine:
@@ -38,14 +36,6 @@ class PortalIT {
         STACK.close();
     }
 
-    static RequestSpecification engine() {
-        return given().baseUri(STACK.engineRestUrl()).auth().preemptive().basic("demo", "demo");
-    }
-
-    static RequestSpecification internal() {
-        return given().baseUri(STACK.portalUrl());
-    }
-
     /** Logs in as the policyholder and reports a claim with one photo; returns the claim number. */
     static String report(PortalBrowser browser, String policyNumber) throws Exception {
         return report(STACK, browser, policyNumber);
@@ -56,28 +46,21 @@ class PortalIT {
         return ClaimSupport.report(stack, browser, policyNumber, Map.of("foto.png", PNG), Map.of("foto.png", "image/png"));
     }
 
-    static String instanceId(String claimNumber) {
-        List<String> ids = engine().queryParam("processInstanceBusinessKey", claimNumber)
-            .when().get("/history/process-instance").then().statusCode(200).extract().jsonPath().getList("id");
-        assertThat(ids).hasSize(1);
-        return ids.get(0);
-    }
-
     @Test
     void reportedClaimStartsTheProcessWithBusinessKeyAndVariables() throws Exception {
         PortalBrowser browser = new PortalBrowser(STACK);
-        PortalBrowser.Page afterLogin = browser.login(STACK.portalUrl(), "pwagner", "capitol");
+        PortalBrowser.Page afterLogin = browser.login(STACK.portalUrl(), "pwagner", PASSWORD);
         assertThat(afterLogin.status()).isEqualTo(200);
         assertThat(afterLogin.body()).contains("Meine Schäden").contains("Petra Wagner");
 
         String claim = report(browser, "PHV-100001");
 
-        JsonPath instance = engine().when().get("/history/process-instance/" + instanceId(claim))
+        JsonPath instance = demo(STACK).when().get("/history/process-instance/" + instanceId(STACK, claim))
             .then().statusCode(200).extract().jsonPath();
         assertThat(instance.getString("businessKey")).isEqualTo(claim);
         assertThat(instance.getString("processDefinitionKey")).isEqualTo("liability-claim");
 
-        JsonPath variables = engine().when().get("/process-instance/" + instanceId(claim) + "/variables")
+        JsonPath variables = demo(STACK).when().get("/process-instance/" + instanceId(STACK, claim) + "/variables")
             .then().statusCode(200).extract().jsonPath();
         assertThat(variables.getString("claimNumber.value")).isEqualTo(claim);
         assertThat(variables.getString("policyNumber.value")).isEqualTo("PHV-100001");
@@ -91,7 +74,7 @@ class PortalIT {
         assertThat(variables.getString("portalClaimUrl.value")).isEqualTo(CapitolStack.PORTAL_BASE_URL + "/claims/" + claim);
 
         // The documents are not process variables, only in the portal: the internal API serves them to the workers.
-        internal().header("X-Internal-Token", CapitolStack.PORTAL_TOKEN)
+        portal(STACK).header("X-Internal-Token", CapitolStack.PORTAL_TOKEN)
             .when().get("/internal/claims/" + claim + "/documents")
             .then().statusCode(200)
             .body("size()", org.hamcrest.Matchers.equalTo(1))
@@ -107,11 +90,11 @@ class PortalIT {
     @Test
     void policyholderSeesOnlyOwnClaims() throws Exception {
         PortalBrowser wagner = new PortalBrowser(STACK);
-        wagner.login(STACK.portalUrl(), "pwagner", "capitol");
+        wagner.login(STACK.portalUrl(), "pwagner", PASSWORD);
         String claim = report(wagner, "PHV-100001");
 
         PortalBrowser koenig = new PortalBrowser(STACK);
-        PortalBrowser.Page list = koenig.login(STACK.portalUrl(), "mkoenig", "capitol");
+        PortalBrowser.Page list = koenig.login(STACK.portalUrl(), "mkoenig", PASSWORD);
         assertThat(list.body()).doesNotContain(claim);
         assertThat(koenig.get(STACK.portalUrl() + "/claims/" + claim).status()).isEqualTo(404);
     }
@@ -119,7 +102,7 @@ class PortalIT {
     @Test
     void staffCannotUseThePortal() throws Exception {
         PortalBrowser handler = new PortalBrowser(STACK);
-        PortalBrowser.Page page = handler.login(STACK.portalUrl(), "bheisterkamp", "capitol");
+        PortalBrowser.Page page = handler.login(STACK.portalUrl(), "bheisterkamp", PASSWORD);
         assertThat(page.status()).isEqualTo(403);
         assertThat(page.body()).contains("Kein Zugriff");
     }
@@ -127,9 +110,9 @@ class PortalIT {
     @Test
     void uploadIsAcceptedOnlyWhileDocumentsAreRequestedAndCorrelatesTheMessage() throws Exception {
         PortalBrowser browser = new PortalBrowser(STACK);
-        browser.login(STACK.portalUrl(), "pwagner", "capitol");
+        browser.login(STACK.portalUrl(), "pwagner", PASSWORD);
         String claim = report(browser, "PHV-100001");
-        String instance = instanceId(claim);
+        String instance = instanceId(STACK, claim);
         String claimUrl = STACK.portalUrl() + "/claims/" + claim;
 
         // Nothing was requested yet: refused, nothing stored.
@@ -140,7 +123,7 @@ class PortalIT {
         assertThat(refused.body()).contains("keine Unterlagen angefordert");
 
         // The case handler requested documents: the instance waits for "documents-uploaded".
-        engine().contentType(ContentType.JSON).body("""
+        demo(STACK).contentType(ContentType.JSON).body("""
                 {"instructions": [
                   {"type": "cancel", "activityId": "Task_LookupPolicy"},
                   {"type": "startBeforeActivity", "activityId": "Gateway_WaitDocuments"}]}
@@ -156,28 +139,22 @@ class PortalIT {
             Map.of("setup.exe", new byte[] {'M', 'Z', 0, 0}), Map.of("setup.exe", "application/x-msdownload"));
         assertThat(exe.status()).isEqualTo(400);
         assertThat(exe.body()).contains("Dateityp nicht erlaubt");
-        assertThat(instanceActivities(instance)).contains("Gateway_WaitDocuments");
+        assertThat(activities(STACK, instance)).contains("Gateway_WaitDocuments");
 
         PortalBrowser.Page accepted = browser.postMultipart(claimUrl + "/documents",
             Map.of("_csrf", PortalBrowser.csrf(waiting)),
             Map.of("zusatz.png", PNG), Map.of("zusatz.png", "image/png"));
         assertThat(accepted.status()).isEqualTo(200);
         assertThat(accepted.body()).contains("Unterlagen sind bei uns eingegangen").contains("zusatz.png");
-        assertThat(instanceActivities(instance)).containsExactly("Task_CheckPhotos");
+        assertThat(activities(STACK, instance)).containsExactly("Task_CheckPhotos");
         assertThat(browser.get(claimUrl).body()).contains("Ein Sachbearbeiter prüft Ihren Schaden.").doesNotContain("Hochladen");
     }
 
     @Test
     void internalApiAnswersOnlyWithTheToken() {
-        internal().when().get("/internal/policies/PHV-100003").then().statusCode(401);
-        internal().header("X-Internal-Token", "wrong").when().get("/internal/policies/PHV-100003").then().statusCode(401);
-        internal().header("X-Internal-Token", CapitolStack.PORTAL_TOKEN).when().get("/internal/policies/PHV-100003")
+        portal(STACK).when().get("/internal/policies/PHV-100003").then().statusCode(401);
+        portal(STACK).header("X-Internal-Token", "wrong").when().get("/internal/policies/PHV-100003").then().statusCode(401);
+        portal(STACK).header("X-Internal-Token", CapitolStack.PORTAL_TOKEN).when().get("/internal/policies/PHV-100003")
             .then().statusCode(200).body("active", org.hamcrest.Matchers.equalTo(false));
-    }
-
-    /** The ids of the activities the instance currently waits in. */
-    static List<String> instanceActivities(String instance) {
-        return engine().when().get("/process-instance/" + instance + "/activity-instances")
-            .then().statusCode(200).extract().jsonPath().getList("childActivityInstances.activityId");
     }
 }

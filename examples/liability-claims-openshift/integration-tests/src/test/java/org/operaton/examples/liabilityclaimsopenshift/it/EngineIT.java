@@ -2,7 +2,6 @@ package org.operaton.examples.liabilityclaimsopenshift.it;
 
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
-import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -15,6 +14,7 @@ import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.operaton.examples.liabilityclaimsopenshift.it.ClaimSupport.*;
 
 /**
  * The WildFly engine image against PostgreSQL and Keycloak: the process application deployed, HTTP Basic against
@@ -44,20 +44,12 @@ class EngineIT {
         STACK.close();
     }
 
-    static RequestSpecification as(String user, String password) {
-        return as(0, user, password);
-    }
-
-    static RequestSpecification as(int engine, String user, String password) {
-        return given().baseUri(STACK.engineRestUrl(engine)).auth().preemptive().basic(user, password);
-    }
-
     @Test
     void processApplicationIsDeployed() {
-        as("demo", "demo").queryParam("key", "liability-claim")
+        demo(STACK).queryParam("key", "liability-claim")
             .when().get("/process-definition")
             .then().statusCode(200).body("size()", org.hamcrest.Matchers.equalTo(1));
-        as("demo", "demo").queryParam("key", "claim-responsibility")
+        demo(STACK).queryParam("key", "claim-responsibility")
             .when().get("/decision-definition")
             .then().statusCode(200).body("size()", org.hamcrest.Matchers.equalTo(1));
     }
@@ -65,7 +57,7 @@ class EngineIT {
     @Test
     void technicalUsersSeeTheClaimProcess() {
         for (String user : List.of("portal-service", "worker-service")) {
-            as(user, "capitol").queryParam("key", "liability-claim")
+            engine(STACK, user).queryParam("key", "liability-claim")
                 .when().get("/process-definition")
                 .then().statusCode(200).body("size()", org.hamcrest.Matchers.equalTo(1));
         }
@@ -73,14 +65,14 @@ class EngineIT {
 
     @Test
     void policyholderIsRefused() {
-        int status = as("pwagner", "capitol").queryParam("key", "liability-claim")
+        int status = engine(STACK, "pwagner").queryParam("key", "liability-claim")
             .when().get("/process-definition").then().extract().statusCode();
         assertThat(status).isIn(401, 403);
     }
 
     @Test
     void wrongOrMissingCredentialsAreRefused() {
-        as("demo", "wrong").when().get("/process-definition").then().statusCode(401);
+        engine(STACK, "demo", "wrong").when().get("/process-definition").then().statusCode(401);
         given().baseUri(STACK.engineRestUrl()).when().get("/process-definition").then().statusCode(401);
     }
 
@@ -98,10 +90,10 @@ class EngineIT {
             "portal-service", "service",
             "worker-service", "service");
         groupOf.forEach((user, group) -> {
-            List<String> groups = as("demo", "demo").queryParam("member", user)
+            List<String> groups = demo(STACK).queryParam("member", user)
                 .when().get("/group").then().statusCode(200).extract().jsonPath().getList("id", String.class);
             assertThat(groups).as("groups of %s", user).containsExactly(group);
-            as("demo", "demo").when().get("/user/" + user + "/profile")
+            demo(STACK).when().get("/user/" + user + "/profile")
                 .then().statusCode(200).body("id", org.hamcrest.Matchers.equalTo(user));
         });
     }
@@ -119,13 +111,13 @@ class EngineIT {
         assertGrant("groupIdIn", "abteilungsleitung", PROCESS_DEFINITION, "liability-claim", "READ", "READ_HISTORY");
         assertGrant("groupIdIn", "operaton-admin", PROCESS_DEFINITION, "*", "ALL");
         // Policyholders get nothing.
-        as("demo", "demo").queryParam("groupIdIn", "versicherungsnehmer").when().get("/authorization/count")
+        demo(STACK).queryParam("groupIdIn", "versicherungsnehmer").when().get("/authorization/count")
             .then().statusCode(200).body("count", org.hamcrest.Matchers.equalTo(0));
     }
 
     /** Exactly one grant of the grantee on the resource, holding at least the wanted permissions. */
     static void assertGrant(String granteeParam, String grantee, int resourceType, String resourceId, String... permissions) {
-        JsonPath grants = as("demo", "demo")
+        JsonPath grants = demo(STACK)
             .queryParam(granteeParam, grantee).queryParam("resourceType", resourceType).queryParam("resourceId", resourceId)
             .when().get("/authorization").then().statusCode(200).extract().jsonPath();
         assertThat(grants.getList("$")).as("grants of %s on %s/%s", grantee, resourceType, resourceId).hasSize(1);
@@ -137,12 +129,12 @@ class EngineIT {
     void secondReplicaSharesTheDatabaseWithoutDuplicateGrants() {
         // Both replicas booted concurrently against the empty database (CapitolStack.start); both serve.
         for (int engine = 0; engine < 2; engine++) {
-            as(engine, "demo", "demo").queryParam("key", "liability-claim")
+            demo(STACK, engine).queryParam("key", "liability-claim")
                 .when().get("/process-definition")
                 .then().statusCode(200).body("size()", org.hamcrest.Matchers.equalTo(1));
         }
         // No grantee holds two grants on one resource: the seeders of both replicas raced and merged.
-        List<Map<String, Object>> all = as("demo", "demo").queryParam("maxResults", 1000)
+        List<Map<String, Object>> all = demo(STACK).queryParam("maxResults", 1000)
             .when().get("/authorization").then().statusCode(200).extract().jsonPath().getList("$");
         assertThat(all).isNotEmpty();
         assertThat(all.stream().map(g -> List.of(String.valueOf(g.get("type")), String.valueOf(g.get("userId")),
@@ -170,9 +162,9 @@ class EngineIT {
 
     @Test
     void seederMergesIntoTheGrantAnotherReplicaCreatedFirst() throws Exception {
-        String grantId = as("demo", "demo").queryParam("userIdIn", "portal-service").queryParam("resourceType", PROCESS_INSTANCE)
+        String grantId = demo(STACK).queryParam("userIdIn", "portal-service").queryParam("resourceType", PROCESS_INSTANCE)
             .when().get("/authorization").then().statusCode(200).extract().path("[0].id");
-        as("demo", "demo").when().delete("/authorization/" + grantId).then().statusCode(204);
+        demo(STACK).when().delete("/authorization/" + grantId).then().statusCode(204);
         psql(RACE_TRIGGER);
         try {
             // Its seeder's insert hits the unique constraint; it must merge into the replica's grant and deploy cleanly.
@@ -182,7 +174,7 @@ class EngineIT {
         } finally {
             psql("DROP TRIGGER race ON operaton.act_ru_authorization; DROP FUNCTION operaton.race();");
         }
-        JsonPath grants = as("demo", "demo").queryParam("userIdIn", "portal-service").queryParam("resourceType", PROCESS_INSTANCE)
+        JsonPath grants = demo(STACK).queryParam("userIdIn", "portal-service").queryParam("resourceType", PROCESS_INSTANCE)
             .when().get("/authorization").then().statusCode(200).extract().jsonPath();
         assertThat(grants.getList("id", String.class)).containsExactly("replica-grant");
         assertThat(grants.getList("[0].permissions", String.class)).contains("READ", "CREATE", "UPDATE");
@@ -190,9 +182,9 @@ class EngineIT {
 
     @Test
     void seederFailsTheDeploymentWhenAGrantCannotBeSaved() throws Exception {
-        String grantId = as("demo", "demo").queryParam("userIdIn", "portal-service").queryParam("resourceType", PROCESS_INSTANCE)
+        String grantId = demo(STACK).queryParam("userIdIn", "portal-service").queryParam("resourceType", PROCESS_INSTANCE)
             .when().get("/authorization").then().statusCode(200).extract().path("[0].id");
-        as("demo", "demo").when().delete("/authorization/" + grantId).then().statusCode(204);
+        demo(STACK).when().delete("/authorization/" + grantId).then().statusCode(204);
         psql("""
             CREATE FUNCTION operaton.refuse() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
@@ -210,7 +202,7 @@ class EngineIT {
         } finally {
             STACK.engines.getLast().stop();
             psql("DROP TRIGGER refuse ON operaton.act_ru_authorization; DROP FUNCTION operaton.refuse();");
-            as("demo", "demo").contentType(ContentType.JSON).body("""
+            demo(STACK).contentType(ContentType.JSON).body("""
                     {"type": 1, "permissions": ["CREATE", "UPDATE"], "userId": "portal-service",
                      "resourceType": 8, "resourceId": "*"}""")
                 .when().post("/authorization/create").then().statusCode(200);
@@ -225,7 +217,7 @@ class EngineIT {
 
     @Test
     void classificationFailureEndsInIncidentWithoutRoute() {
-        String instanceId = as("demo", "demo").contentType(ContentType.JSON).body("""
+        String instanceId = demo(STACK).contentType(ContentType.JSON).body("""
                 {
                   "businessKey": "CLM-2026-000001",
                   "variables": {
@@ -240,7 +232,7 @@ class EngineIT {
             .then().statusCode(200).extract().path("id");
 
         JsonPath incident = await().atMost(Duration.ofMinutes(3)).pollInterval(Duration.ofSeconds(2))
-            .until(() -> as("demo", "demo").queryParam("processInstanceId", instanceId)
+            .until(() -> demo(STACK).queryParam("processInstanceId", instanceId)
                     .when().get("/incident").then().statusCode(200).extract().jsonPath(),
                 incidents -> !incidents.getList("$").isEmpty());
         assertThat(incident.getList("$")).hasSize(1);
@@ -248,21 +240,21 @@ class EngineIT {
         assertThat(incident.getString("[0].incidentType")).isEqualTo("failedJob");
         assertThat(incident.getString("[0].incidentMessage")).startsWith("Call of model 'default'");
         // The model call itself failed (the host does not resolve), not the connector setup or a template.
-        String stacktrace = as("demo", "demo").when().get("/job/" + incident.getString("[0].configuration") + "/stacktrace")
+        String stacktrace = demo(STACK).when().get("/job/" + incident.getString("[0].configuration") + "/stacktrace")
             .then().statusCode(200).extract().asString();
         assertThat(stacktrace).contains("UnresolvedModelServerException");
 
         // No route taken: the token still waits before the classification, no classification variable exists.
-        as("demo", "demo").when().get("/process-instance/" + instanceId + "/activity-instances")
+        demo(STACK).when().get("/process-instance/" + instanceId + "/activity-instances")
             .then().statusCode(200)
             .body("childActivityInstances", org.hamcrest.Matchers.empty())
             .body("childTransitionInstances.activityId", org.hamcrest.Matchers.contains("Task_ClassifyClaim"));
-        List<String> visited = as("demo", "demo").queryParam("processInstanceId", instanceId)
+        List<String> visited = demo(STACK).queryParam("processInstanceId", instanceId)
             .when().get("/history/activity-instance").then().statusCode(200)
             .extract().jsonPath().getList("activityId", String.class);
         assertThat(visited).doesNotContain("Gateway_Coverage", "Task_DetermineResponsibility", "Task_SendRejectionMail",
             "EndEvent_Rejected", "EndEvent_Settled");
-        as("demo", "demo").when().get("/process-instance/" + instanceId + "/variables")
+        demo(STACK).when().get("/process-instance/" + instanceId + "/variables")
             .then().statusCode(200)
             .body("$", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasKey("coverage")))
             .body("$", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasKey("claimType")));

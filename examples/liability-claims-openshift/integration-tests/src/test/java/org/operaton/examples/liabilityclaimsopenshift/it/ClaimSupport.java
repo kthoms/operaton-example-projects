@@ -35,6 +35,11 @@ final class ClaimSupport {
         return given().baseUri(stack.engineRestUrl()).auth().preemptive().basic(user, password);
     }
 
+    /** The engine container {@code index} (several replicas share one database). */
+    static RequestSpecification engine(CapitolStack stack, int index, String user, String password) {
+        return given().baseUri(stack.engineRestUrl(index)).auth().preemptive().basic(user, password);
+    }
+
     static RequestSpecification engine(CapitolStack stack, String user) {
         return engine(stack, user, PASSWORD);
     }
@@ -42,6 +47,24 @@ final class ClaimSupport {
     /** The administrator, who may do everything (process instance modification, reading any history). */
     static RequestSpecification demo(CapitolStack stack) {
         return engine(stack, "demo", "demo");
+    }
+
+    /** The portal as an anonymous client (its internal API checks the token header). */
+    static RequestSpecification portal(CapitolStack stack) {
+        return given().baseUri(stack.portalUrl());
+    }
+
+    /** Password grant with scope openid at the realm; returns the token response (the grant must succeed). */
+    static JsonPath passwordGrant(CapitolStack stack, String clientId, String clientSecret, String user, String password) {
+        return given().formParam("grant_type", "password").formParam("scope", "openid")
+            .formParam("client_id", clientId).formParam("client_secret", clientSecret)
+            .formParam("username", user).formParam("password", password)
+            .when().post(stack.keycloakUrl() + "/realms/" + CapitolStack.REALM + "/protocol/openid-connect/token")
+            .then().statusCode(200).extract().jsonPath();
+    }
+
+    static RequestSpecification demo(CapitolStack stack, int index) {
+        return engine(stack, index, "demo", "demo");
     }
 
     static RequestSpecification mailpit(CapitolStack stack) {
@@ -85,7 +108,7 @@ final class ClaimSupport {
             .then().statusCode(200).extract().jsonPath().getList("childActivityInstances.activityId");
     }
 
-    /** The activities of the instance that ran to the end, in the order they started. */
+    /** The activities the instance started (finished or still running), in the order they started. */
     static List<String> visited(CapitolStack stack, String instance) {
         return demo(stack).queryParam("processInstanceId", instance).queryParam("sortBy", "startTime")
             .queryParam("sortOrder", "asc")
@@ -158,15 +181,13 @@ final class ClaimSupport {
             .when().post("/task/" + taskId + "/submit-form").then().statusCode(204);
     }
 
-    /** The mails to {@code address} about {@code claim} (its number is in every subject). */
-    static List<Mail> mails(CapitolStack stack, String address, String claim) {
-        JsonPath messages = mailpit(stack).queryParam("limit", 500).when().get("/api/v1/messages")
-            .then().statusCode(200).extract().jsonPath();
-        List<String> ids = messages.getList("messages.findAll { it.To.Address.contains('" + address
-            + "') && it.Subject.contains('" + claim + "') }.ID");
-        List<String> subjects = messages.getList("messages.findAll { it.To.Address.contains('" + address
-            + "') && it.Subject.contains('" + claim + "') }.Subject");
-        return java.util.stream.IntStream.range(0, ids.size()).mapToObj(i -> new Mail(ids.get(i), subjects.get(i))).toList();
+    /** The mails to {@code address} whose subject contains {@code subjectPart} (a claim number; "" for any). */
+    static List<Mail> mails(CapitolStack stack, String address, String subjectPart) {
+        List<Map<String, String>> found = mailpit(stack).queryParam("limit", 500).when().get("/api/v1/messages")
+            .then().statusCode(200).extract().jsonPath()
+            .getList("messages.findAll { it.To.Address.contains('" + address + "') && it.Subject.contains('"
+                + subjectPart + "') }");
+        return found.stream().map(m -> new Mail(m.get("ID"), m.get("Subject"))).toList();
     }
 
     static String mailText(CapitolStack stack, Mail mail) {

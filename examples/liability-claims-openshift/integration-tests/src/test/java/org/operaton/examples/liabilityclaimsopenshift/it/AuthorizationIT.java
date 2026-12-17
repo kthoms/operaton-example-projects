@@ -54,6 +54,13 @@ class AuthorizationIT {
 
     @Test
     void policyholderHasNoAccessToTheTaskApi() {
+        // Controls: the engine and the realm work (a case handler gets the task list), and pwagner's credentials are
+        // valid (the realm issues her a token), so the refusal is about her, not a broken setup or a wrong password.
+        engine(STACK, "bheisterkamp").when().get("/task").then().statusCode(200);
+        assertThat(passwordGrant(STACK, "capitol-portal", "capitol-portal-secret", "pwagner", PASSWORD)
+            .getString("access_token")).isNotBlank();
+
+        // The realm's engine gate refuses policyholders at the identity check: 401 (403 if the engine denied instead).
         int status = engine(STACK, "pwagner").when().get("/task").then().extract().statusCode();
         assertThat(status).isIn(401, 403);
     }
@@ -67,6 +74,8 @@ class AuthorizationIT {
             .getList("id", String.class)).contains(task);
         assertThat(engine(STACK, "usteinke").when().get("/task").then().statusCode(200).extract().jsonPath()
             .getList("id", String.class)).doesNotContain(task);
+        assertThat(engine(STACK, "bheisterkamp").queryParam("candidateGroup", "sb-sachschaden").when().get("/task")
+            .then().statusCode(200).extract().jsonPath().getList("id", String.class)).contains(task);
         assertThat(engine(STACK, "usteinke").queryParam("candidateGroup", "sb-sachschaden").when().get("/task")
             .then().statusCode(200).extract().jsonPath().getList("$")).isEmpty();
 

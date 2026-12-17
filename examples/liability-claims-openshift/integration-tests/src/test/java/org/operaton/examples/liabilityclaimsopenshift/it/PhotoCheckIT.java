@@ -2,7 +2,6 @@ package org.operaton.examples.liabilityclaimsopenshift.it;
 
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
-import io.restassured.specification.RequestSpecification;
 import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -16,9 +15,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.operaton.examples.liabilityclaimsopenshift.it.ClaimSupport.*;
 
 /**
  * The Bash worker container against the real engine and portal: a claim without a usable image gets
@@ -44,10 +43,6 @@ class PhotoCheckIT {
     @AfterAll
     static void stopStack() {
         STACK.close();
-    }
-
-    static RequestSpecification engine() {
-        return given().baseUri(STACK.engineRestUrl()).auth().preemptive().basic("demo", "demo");
     }
 
     @Test
@@ -82,7 +77,7 @@ class PhotoCheckIT {
 
         try {
             await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
-                JsonPath incidents = engine().queryParam("processInstanceId", instance)
+                JsonPath incidents = demo(STACK).queryParam("processInstanceId", instance)
                     .when().get("/incident").then().statusCode(200).extract().jsonPath();
                 assertThat(incidents.getList("activityId")).containsExactly("Task_CheckPhotos");
                 assertThat(incidents.getString("[0].incidentType")).isEqualTo("failedExternalTask");
@@ -90,11 +85,11 @@ class PhotoCheckIT {
         } catch (ConditionTimeoutException e) {
             throw new AssertionError("No incident for " + instance + "; worker log:\n" + STACK.bashWorker.getLogs(), e);
         }
-        assertThat(engine().queryParam("processInstanceId", instance).when().get("/external-task")
+        assertThat(demo(STACK).queryParam("processInstanceId", instance).when().get("/external-task")
             .then().statusCode(200).extract().jsonPath().getInt("[0].retries")).isZero();
-        assertThat(engine().when().get("/process-instance/" + instance + "/variables")
+        assertThat(demo(STACK).when().get("/process-instance/" + instance + "/variables")
             .then().statusCode(200).extract().jsonPath().getMap("$")).doesNotContainKeys("photoCheck", "photoCheckReason");
-        assertThat(activities(instance)).containsExactly("Task_CheckPhotos");
+        assertThat(activities(STACK, instance)).containsExactly("Task_CheckPhotos");
     }
 
     @Test
@@ -112,44 +107,27 @@ class PhotoCheckIT {
         assertThat(variables.getString("photoCheck.value")).isIn("yes", "unclear");
         assertThat(variables.getString("photoCheckReason.value")).isNotBlank()
             .doesNotContain("keine verwertbare Antwort").doesNotContain("Keine Begründung angegeben");
-        assertThat(incidents(instance)).isEmpty();
+        assertThat(incidentActivities(STACK, instance)).isEmpty();
     }
 
     private static void assertUnclearWithReasonAndNoIncident(String instance, String reasonPart) {
         JsonPath variables = awaitReviewTask(instance, Duration.ofSeconds(90));
         assertThat(variables.getString("photoCheck.value")).isEqualTo("unclear");
         assertThat(variables.getString("photoCheckReason.value")).contains(reasonPart);
-        assertThat(incidents(instance)).isEmpty();
+        assertThat(incidentActivities(STACK, instance)).isEmpty();
     }
 
     /** Waits until the photo check completed and the instance reached the case handler's task; returns the variables. */
     private static JsonPath awaitReviewTask(String instance, Duration timeout) {
         try {
             await().atMost(timeout).pollInterval(Duration.ofSeconds(1)).untilAsserted(() ->
-                assertThat(activities(instance)).containsExactly("Task_ReviewClaim"));
+                assertThat(activities(STACK, instance)).containsExactly("Task_ReviewClaim"));
         } catch (ConditionTimeoutException e) {
             throw new AssertionError("Instance " + instance + " did not reach Task_ReviewClaim; worker log:\n"
                 + STACK.bashWorker.getLogs(), e);
         }
-        return engine().when().get("/process-instance/" + instance + "/variables")
+        return demo(STACK).when().get("/process-instance/" + instance + "/variables")
             .then().statusCode(200).extract().jsonPath();
-    }
-
-    private static List<String> activities(String instance) {
-        return engine().when().get("/process-instance/" + instance + "/activity-instances")
-            .then().statusCode(200).extract().jsonPath().getList("childActivityInstances.activityId");
-    }
-
-    private static String instanceId(String claimNumber) {
-        List<String> ids = engine().queryParam("processInstanceBusinessKey", claimNumber)
-            .when().get("/history/process-instance").then().statusCode(200).extract().jsonPath().getList("id");
-        assertThat(ids).hasSize(1);
-        return ids.get(0);
-    }
-
-    private static List<String> incidents(String instance) {
-        return engine().queryParam("processInstanceId", instance).when().get("/incident")
-            .then().statusCode(200).extract().jsonPath().getList("id");
     }
 
     /**
@@ -159,19 +137,19 @@ class PhotoCheckIT {
     private static String claimAtPhotoCheck(String description, Map<String, byte[]> files, Map<String, String> types,
                                             byte[] storedImage) throws Exception {
         PortalBrowser browser = new PortalBrowser(STACK);
-        assertThat(browser.login(STACK.portalUrl(), "pwagner", "capitol").status()).isEqualTo(200);
+        assertThat(browser.login(STACK.portalUrl(), "pwagner", PASSWORD).status()).isEqualTo(200);
         String claimNumber = ClaimSupport.report(STACK, browser, "PHV-100001", description, files, types);
 
         if (storedImage != null) {
             insertDocument(claimNumber, "foto.jpg", "image/jpeg", storedImage);
         }
 
-        String instance = instanceId(claimNumber);
+        String instance = instanceId(STACK, claimNumber);
         // What the skipped steps would have set: the user task's candidate group is an expression on it.
-        engine().contentType(ContentType.JSON)
+        demo(STACK).contentType(ContentType.JSON)
             .body("{\"modifications\": {\"responsibleGroup\": {\"value\": \"sb-sachschaden\", \"type\": \"String\"}}}")
             .when().post("/process-instance/" + instance + "/variables").then().statusCode(204);
-        engine().contentType(ContentType.JSON).body("""
+        demo(STACK).contentType(ContentType.JSON).body("""
                 {"instructions": [
                   {"type": "cancel", "activityId": "Task_LookupPolicy"},
                   {"type": "startBeforeActivity", "activityId": "Task_CheckPhotos"}]}

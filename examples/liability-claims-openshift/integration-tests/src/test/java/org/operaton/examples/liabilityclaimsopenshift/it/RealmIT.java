@@ -44,11 +44,7 @@ class RealmIT {
 
     /** Password grant with scope openid; returns the token response. */
     static JsonPath passwordGrant(String clientId, String clientSecret, String user, String password) {
-        return given().formParam("grant_type", "password").formParam("scope", "openid")
-            .formParam("client_id", clientId).formParam("client_secret", clientSecret)
-            .formParam("username", user).formParam("password", password)
-            .when().post(base() + "/protocol/openid-connect/token")
-            .then().statusCode(200).extract().jsonPath();
+        return ClaimSupport.passwordGrant(STACK, clientId, clientSecret, user, password);
     }
 
     static List<String> groupsClaim(String user, String password) {
