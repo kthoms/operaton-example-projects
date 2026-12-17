@@ -42,4 +42,12 @@ class AuthorizationSeederTest {
 
         assertThat(AuthorizationSeeder.mergePermissions(existing, Permissions.ALL)).isFalse();
     }
+
+    @Test
+    void grantsAllOnlyWhenEveryWantedPermissionIsGranted() {
+        AuthorizationEntity existing = grantWith(Permissions.READ, Permissions.UPDATE);
+
+        assertThat(AuthorizationSeeder.grantsAll(existing, Permissions.READ, Permissions.UPDATE)).isTrue();
+        assertThat(AuthorizationSeeder.grantsAll(existing, Permissions.READ, Permissions.CREATE)).isFalse();
+    }
 }

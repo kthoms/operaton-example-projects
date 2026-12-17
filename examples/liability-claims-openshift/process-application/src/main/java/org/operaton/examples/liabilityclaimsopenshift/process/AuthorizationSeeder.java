@@ -19,8 +19,10 @@ import org.operaton.bpm.engine.authorization.Resources;
  * Seeds the engine authorizations of the Capitol claims example (design spec section 6.2).
  *
  * <p>Idempotent: a grant that exists is left alone, a grant missing some of the wanted permissions
- * is extended, nothing is ever removed. Safe for several engine replicas seeding at once: a lost
- * create race is merged, a failed save is logged and never fails the deployment. Policyholders ({@code versicherungsnehmer}) get nothing.
+ * is extended, nothing is ever removed. Safe for several engine replicas seeding at once: a create
+ * that loses against another replica's grant (unique constraint) is merged into that grant, an update
+ * that loses is accepted when the winner holds the wanted permissions. Any other failure fails the
+ * deployment. Policyholders ({@code versicherungsnehmer}) get nothing.
  * Task access of the case handler groups comes from the candidate group of the task itself, so
  * there is deliberately no blanket task READ for them.
  */
@@ -84,27 +86,45 @@ public final class AuthorizationSeeder {
                 service.saveAuthorization(created);
                 return;
             } catch (ProcessEngineException e) {
-                // A second engine replica seeds at the same time: its grant won. Merge into it instead.
-                LOG.log(Level.INFO, "Grant for {0} on {1}/{2} was created concurrently, merging",
-                        new Object[] {identity.id(), resource.resourceName(), resourceId});
+                // Each save is its own transaction (no transaction around @PostDeploy of a servlet process
+                // application), so the failure leaves nothing behind. Did another replica create the grant first?
                 existing = find(service, identity, resource, resourceId);
                 if (existing.isEmpty()) {
-                    LOG.log(Level.WARNING, "Grant for " + identity.id() + " on " + resource.resourceName() + "/"
-                            + resourceId + " could not be created", e);
-                    return;
+                    throw new ProcessEngineException("Grant for " + describe(identity, resource, resourceId)
+                            + " could not be created", e);
                 }
+                LOG.log(Level.INFO, "Grant for {0} was created concurrently, merging",
+                        describe(identity, resource, resourceId));
             }
         }
-        // Duplicates of a grant (should not exist) are tolerated: the first one is completed.
+        // Duplicates of a grant (prevented by the unique constraint) would be tolerated: the first one is completed.
         Authorization target = existing.get(0);
         if (mergePermissions(target, wanted)) {
             try {
                 service.saveAuthorization(target);
             } catch (ProcessEngineException e) {
-                LOG.log(Level.WARNING, "Grant for " + identity.id() + " on " + resource.resourceName() + "/"
-                        + resourceId + " could not be completed, continuing", e);
+                // Another replica completing the same grant wins the update (optimistic locking): accept its result.
+                if (find(service, identity, resource, resourceId).stream().noneMatch(a -> grantsAll(a, wanted))) {
+                    throw new ProcessEngineException("Grant for " + describe(identity, resource, resourceId)
+                            + " could not be completed", e);
+                }
+                LOG.log(Level.INFO, "Grant for {0} was completed concurrently",
+                        describe(identity, resource, resourceId));
             }
         }
+    }
+
+    private static String describe(Identity identity, Resource resource, String resourceId) {
+        return identity.id() + " on " + resource.resourceName() + "/" + resourceId;
+    }
+
+    static boolean grantsAll(Authorization authorization, Permission... wanted) {
+        for (Permission permission : wanted) {
+            if (!authorization.isPermissionGranted(permission)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static List<Authorization> find(AuthorizationService service, Identity identity, Resource resource,
