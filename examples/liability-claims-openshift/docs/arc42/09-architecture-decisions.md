@@ -228,7 +228,7 @@ Route or on trusting the router's certificate for their server-to-server calls, 
 
 `KC_HOSTNAME=https://keycloak.apps-crc.testing` fixes the issuer and all browser endpoints.
 `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true` lets pods call `http://keycloak:8080` and receive token, key and user-info
-endpoints on that address. The engine plugin, the workers' token calls and Flowset Control use the internal address;
+endpoints on that address. The engine plugin, the portal (OIDC back channel) and Flowset Control use the internal address (the workers never call Keycloak: they use HTTP Basic against the engine);
 the portal reads Keycloak's discovery document internally and takes issuer and login endpoints from it
 (`KeycloakClientRegistrations`); Flowset Control is configured without discovery (external authorization endpoint,
 internal token, keys and user info). `KC_PROXY_HEADERS=xforwarded` accounts for TLS ending at the router.

@@ -185,7 +185,7 @@ Local's own; accept them once per host in the browser.
 
 Client secrets (realm `capitol`, also dev values): `operaton-identity-service` / `operaton-identity-secret`,
 `capitol-portal` / `capitol-portal-secret`, `flowset-control` / `flowset-control-secret`, `flowset-tasklist` /
-`flowset-tasklist-secret`; the portal-to-worker token is `capitol-internal-token`. They are collected in
+`flowset-tasklist-secret` (realm only and unused: Tasklist runs with HTTP Basic and never uses its client); the portal-to-worker token is `capitol-internal-token`. Except for the Tasklist secret they are collected in
 `openshift/base/secrets.yaml`, which is also where to replace them. The realm sets `sslRequired: none` because it
 is a development realm behind the router's TLS; do not reuse it outside a demo.
 
@@ -212,7 +212,7 @@ cluster is walked through once and the text below adjusted to what is seen.*
    photo. The claim page shows the **Bearbeitungsstand**. The engine classifies the claim (the first call loads
    the model, which takes a while) as `third_party_property`, covered. Log in to Flowset Tasklist as
    `bheisterkamp` / `capitol`, open the task **Schaden prüfen**, read the KI classification and the photo check
-   (advice only), set **Entscheidung** to settle and **Regulierungsbetrag** to `850`. Mailpit shows the
+   (advice only), set **Entscheidung** to **Schaden regulieren** and **Regulierungsbetrag** to `850`. Mailpit shows the
    **Regulierung** mail to `pwagner@example.org`; Flowset Control shows the instance at `EndEvent_Settled`.
 2. **An uncovered claim.** As `mkoenig` (policy `PHV-100002`) report *Ich war wütend auf meinen Nachbarn und habe
    absichtlich mit einem Stein seine Fensterscheibe eingeworfen.* No case handler sees it: the classification says
@@ -226,13 +226,16 @@ cluster is walked through once and the text below adjusted to what is seen.*
    upload the claim returns to the photo check and the review. (After 14 days without documents a reminder is
    sent, and after 14 more the case handler decides.)
 5. **Kill an engine pod during a claim.** With a claim in flight, run `oc get pods -l app.kubernetes.io/name=engine`
-   and `oc delete pod <one of the two engine pods>`, then keep working in Tasklist: the second replica answers, the job executor of both pods keeps the claim moving, and the deleted pod
-   comes back by itself. The same works for Flowset Control (log in again, its UI state is pod-local),
-   Flowset Tasklist and Keycloak (sessions survive in the Infinispan cluster).
+   and `oc delete pod <one of the two engine pods>`, then keep working in Tasklist: the second replica
+   answers, the job executor of both pods keeps the claim moving, and the deleted pod comes back by itself.
+   The same works for Flowset Control (log in again, its UI state is pod-local) and Flowset Tasklist.
+   Keycloak sessions are meant to survive in the Infinispan cluster; that is part of the pending cluster
+   verification above.
 
 REST users can follow a claim with `curl -u bheisterkamp:capitol
-"https://engine.apps-crc.testing/engine-rest/task?processInstanceBusinessKey=<claim number>"`; `smoke.sh` is the
-script version of scenario 1.
+"https://engine.apps-crc.testing/engine-rest/task?processInstanceBusinessKey=<claim number>"`; `smoke.sh` runs a
+shortened scenario 1: it inserts the claim into the portal database, starts the process before
+`Gateway_Coverage` with a preset classification (no model, no photo) and settles it as `bheisterkamp`.
 
 ## 8. How it works
 

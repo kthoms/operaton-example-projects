@@ -196,7 +196,7 @@ Prerequisites (OpenShift Local with the user's pull secret, `oc`, Ollama with th
 - Portal as Spring Boot 4 + Thymeleaf; documents in the portal database; payments as records in the portal database.
 - Java worker owns policy lookup, all mails and payment; Bash worker owns the photo check; mails via the Java worker (not the in-engine mail connector) so service work stays external.
 - The claim-type → case handler mapping (§6.3 step 5), the DMN for it, the 14-day reminder, the seeded policyholders.
-- ~3B models by default; Ollama listening on all interfaces.
+- ~3B models by default; Ollama listening on all interfaces (superseded, see §11: it stays on localhost).
 - Language: everything a user sees is German (portal, mails, task and element names shown in Tasklist, forms, the terms summary used as the LLM prompt, LLM test fixtures); code, IDs, README and docs are English.
 - Portal, workers and Mailpit run one replica each ("two replicas" covers the platform apps).
 - Uploads at reporting time and afterwards only on request (no event subprocess).
