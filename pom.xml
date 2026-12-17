@@ -12,6 +12,7 @@
 
   <modules>
     <module>examples/operaton-flowset-sso</module>
+    <module>examples/liability-claims-openshift</module>
   </modules>
 
   <build>

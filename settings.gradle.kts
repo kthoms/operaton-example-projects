@@ -2,3 +2,6 @@ rootProject.name = "operaton-example-projects-aggregate"
 
 include("examples:operaton-flowset-sso")
 project(":examples:operaton-flowset-sso").projectDir = file("examples/operaton-flowset-sso")
+
+include("examples:liability-claims-openshift:engine-plugin")
+project(":examples:liability-claims-openshift:engine-plugin").projectDir = file("examples/liability-claims-openshift/engine-plugin")
