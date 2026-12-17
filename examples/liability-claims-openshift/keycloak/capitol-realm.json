@@ -290,8 +290,7 @@
         "realm-management": [
           "view-users",
           "query-users",
-          "query-groups",
-          "view-realm"
+          "query-groups"
         ]
       }
     }
@@ -363,7 +362,7 @@
       "fullScopeAllowed": true,
       "redirectUris": [
         "http://localhost:8081/*",
-        "https://flowset-control.apps-crc.testing/*"
+        "https://control.apps-crc.testing/*"
       ],
       "webOrigins": [
         "+"
@@ -402,7 +401,7 @@
       "fullScopeAllowed": true,
       "redirectUris": [
         "http://localhost:8082/*",
-        "https://flowset-tasklist.apps-crc.testing/*"
+        "https://tasklist.apps-crc.testing/*"
       ],
       "webOrigins": [
         "+"

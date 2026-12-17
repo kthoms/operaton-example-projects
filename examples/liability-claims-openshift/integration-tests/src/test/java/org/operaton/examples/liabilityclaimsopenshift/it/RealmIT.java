@@ -4,6 +4,8 @@ import io.restassured.RestAssured;
 import io.restassured.path.json.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.Network;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -35,10 +37,23 @@ class RealmIT {
 
     static final String REALM = "capitol";
 
+    static final Network NET = Network.newNetwork();
+
+    @Container
+    @SuppressWarnings({"rawtypes", "resource"})
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+        .withNetwork(NET).withNetworkAliases("postgres")
+        .withDatabaseName("keycloak").withUsername("keycloak").withPassword("keycloak");
+
     @Container
     @SuppressWarnings({"rawtypes", "resource"})
     static GenericContainer<?> keycloak = new GenericContainer<>("quay.io/keycloak/keycloak:26.6.3")
+        .withNetwork(NET).withNetworkAliases("keycloak")
+        .dependsOn(postgres)
         .withCommand("start-dev", "--import-realm")
+        .withEnv("KC_DB", "postgres")
+        .withEnv("KC_DB_URL", "jdbc:postgresql://postgres:5432/keycloak")
+        .withEnv("KC_DB_USERNAME", "keycloak").withEnv("KC_DB_PASSWORD", "keycloak")
         .withCopyFileToContainer(MountableFile.forHostPath(realmFile()), "/opt/keycloak/data/import/capitol-realm.json")
         .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
         .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin")
@@ -131,34 +146,88 @@ class RealmIT {
             .getString("access_token")).isNotBlank();
     }
 
+    static final String DENY_MESSAGE = "nur Mitarbeitenden der Capitol Versicherung AG";
+
+    @Test
+    void identityPluginEndpointsWorkWithServiceAccountToken() {
+        String token = given().formParam("grant_type", "client_credentials")
+            .formParam("client_id", "operaton-identity-service").formParam("client_secret", "operaton-identity-secret")
+            .when().post(base() + "/protocol/openid-connect/token")
+            .then().statusCode(200).extract().path("access_token");
+        String adminBase = base().replace("/realms/", "/admin/realms/");
+        String userId = given().auth().oauth2(token).queryParam("username", "bheisterkamp").queryParam("exact", "true")
+            .when().get(adminBase + "/users").then().statusCode(200).extract().path("[0].id");
+        given().auth().oauth2(token).when().get(adminBase + "/users/" + userId + "/groups")
+            .then().statusCode(200).body("name", org.hamcrest.Matchers.contains("sb-sachschaden"));
+        String groupId = given().auth().oauth2(token).queryParam("search", "sb-sachschaden")
+            .when().get(adminBase + "/groups").then().statusCode(200).extract().path("[0].id");
+        given().auth().oauth2(token).when().get(adminBase + "/groups/" + groupId + "/members")
+            .then().statusCode(200).body("username", org.hamcrest.Matchers.contains("bheisterkamp"));
+    }
+
     @Test
     void flowsetClientsAdmitStaffButNotPolicyholders() throws Exception {
         for (String client : List.of("flowset-control", "flowset-tasklist")) {
-            assertThat(browserLogin(client, "bheisterkamp", "capitol"))
-                .as("staff login at %s", client).contains("code=");
-            assertThat(browserLogin(client, "pwagner", "capitol"))
-                .as("policyholder login at %s", client).isEqualTo("HTTP 401");
+            Login staff = browserLogin(client, "bheisterkamp", "capitol");
+            assertThat(staff.location()).as("staff login at %s", client).contains("code=");
+            Login holder = browserLogin(client, "pwagner", "capitol");
+            assertThat(holder.status()).as("policyholder login at %s", client).isEqualTo(401);
+            assertThat(holder.location()).isNull();
+            assertThat(holder.body()).contains(DENY_MESSAGE);
         }
         // The portal admits policyholders.
-        assertThat(browserLogin("capitol-portal", "pwagner", "capitol")).contains("code=");
+        assertThat(browserLogin("capitol-portal", "pwagner", "capitol").location()).contains("code=");
     }
 
-    /** Runs the browser login form; returns the redirect Location, or "HTTP &lt;status&gt;" when Keycloak does not redirect. */
-    static String browserLogin(String clientId, String user, String password) throws Exception {
-        HttpClient http = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NEVER).build();
-        String redirect = "https://portal.apps-crc.testing/callback";
-        if (clientId.startsWith("flowset-")) {
-            redirect = "https://" + clientId + ".apps-crc.testing/callback";
+    @Test
+    void portalSsoSessionDoesNotAdmitPolicyholderToFlowset() throws Exception {
+        Login portal = browserLogin("capitol-portal", "pwagner", "capitol");
+        assertThat(portal.location()).contains("code=");
+        assertThat(portal.sessionCookies()).contains("KEYCLOAK_IDENTITY");
+        for (String client : List.of("flowset-control", "flowset-tasklist")) {
+            HttpResponse<String> replay = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()
+                .send(HttpRequest.newBuilder(URI.create(authUrl(client))).header("Cookie", portal.sessionCookies()).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(replay.headers().firstValue("Location").orElse("")).as("SSO replay at %s", client).doesNotContain("code=");
+            assertThat(replay.body()).as("SSO replay at %s", client).contains(DENY_MESSAGE);
         }
-        String authUrl = base() + "/protocol/openid-connect/auth?client_id=" + clientId
-            + "&response_type=code&scope=openid&redirect_uri=" + URLEncoder.encode(redirect, StandardCharsets.UTF_8);
-        HttpResponse<String> form = http.send(HttpRequest.newBuilder(URI.create(authUrl)).GET().build(),
+    }
+
+    @Test
+    void flowsetClientsRefusePasswordGrant() {
+        for (String client : List.of("flowset-control", "flowset-tasklist")) {
+            given().formParam("grant_type", "password").formParam("client_id", client)
+                .formParam("client_secret", client + "-secret").formParam("username", "bheisterkamp").formParam("password", "capitol")
+                .when().post(base() + "/protocol/openid-connect/token")
+                .then().statusCode(400).body("error", org.hamcrest.Matchers.equalTo("unauthorized_client"));
+        }
+    }
+
+    record Login(int status, String location, String body, String sessionCookies) { }
+
+    static String redirectFor(String clientId) {
+        return clientId.startsWith("flowset-")
+            ? "https://" + clientId.substring("flowset-".length()) + ".apps-crc.testing/callback"
+            : "https://portal.apps-crc.testing/callback";
+    }
+
+    static String authUrl(String clientId) {
+        return base() + "/protocol/openid-connect/auth?client_id=" + clientId + "&response_type=code&scope=openid&redirect_uri="
+            + URLEncoder.encode(redirectFor(clientId), StandardCharsets.UTF_8);
+    }
+
+    static String cookieHeader(HttpResponse<?> response) {
+        return response.headers().allValues("Set-Cookie").stream()
+            .map(c -> c.substring(0, c.indexOf(';'))).collect(java.util.stream.Collectors.joining("; "));
+    }
+
+    /** Runs the browser login form; Keycloak's cookies are forwarded by hand because the JDK CookieManager drops them. */
+    static Login browserLogin(String clientId, String user, String password) throws Exception {
+        HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpResponse<String> form = http.send(HttpRequest.newBuilder(URI.create(authUrl(clientId))).GET().build(),
             HttpResponse.BodyHandlers.ofString());
         assertThat(form.statusCode()).as("login form for %s", clientId).isEqualTo(200);
-        // Keycloak's session cookies; the JDK CookieManager drops them, so they are forwarded by hand.
-        String cookies = form.headers().allValues("Set-Cookie").stream()
-            .map(c -> c.substring(0, c.indexOf(';'))).collect(java.util.stream.Collectors.joining("; "));
+        String cookies = cookieHeader(form);
         Matcher m = Pattern.compile("action=\"([^\"]+)\"").matcher(form.body());
         assertThat(m.find()).isTrue();
         String action = m.group(1).replace("&amp;", "&");
@@ -167,6 +236,7 @@ class RealmIT {
         HttpResponse<String> result = http.send(HttpRequest.newBuilder(URI.create(action))
             .header("Content-Type", "application/x-www-form-urlencoded").header("Cookie", cookies)
             .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
-        return result.headers().firstValue("Location").orElse("HTTP " + result.statusCode());
+        return new Login(result.statusCode(), result.headers().firstValue("Location").orElse(null), result.body(),
+            cookieHeader(result));
     }
 }

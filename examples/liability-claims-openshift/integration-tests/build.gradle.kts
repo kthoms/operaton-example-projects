@@ -26,6 +26,7 @@ dependencies {
     testImplementation("org.awaitility:awaitility:$awaitilityVersion")
     testImplementation("org.testcontainers:testcontainers")
     testImplementation("org.testcontainers:junit-jupiter")
+    testImplementation("org.testcontainers:postgresql")
     testImplementation("io.rest-assured:rest-assured:$restAssuredVersion")
     testRuntimeOnly("org.slf4j:slf4j-simple:2.0.17")
     // Gradle 9+ requires junit-platform-launcher on the test runtime classpath
