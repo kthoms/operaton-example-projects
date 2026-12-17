@@ -11,7 +11,7 @@ Rows are `signal → reviewer agent(s)`. The left column is anything decidable f
 | `examples/*/nginx/**`, `examples/*/oauth2-proxy/**`, `examples/*/keycloak/**` (the critical paths), `examples/*/src/test/**`, any `*IT.java` or `*Test.java`; integration tests, Testcontainers | `test-engineer` |
 | `examples/*/nginx/**`, `examples/*/oauth2-proxy/**`, `examples/*/keycloak/**`, `examples/**/*Token*.java`, `examples/*/docker-compose.yml`; authentication, Keycloak, OIDC, SSO, secrets | `security-reviewer` |
 | `**/*.md`, `examples/*/docs/**`; README, arc42, documentation | `docs-writer` |
-| `examples/**/*.bpmn`, `examples/**/*.dmn`, `examples/*/pom.xml`, `examples/*/build.gradle.kts`, `pom.xml`, `settings.gradle.kts`, `examples/*/docker-compose.yml`, `docs/EXAMPLE_STANDARDS.md`; process models, versions, a new example | `example-standards-reviewer` |
+| `examples/**/*.bpmn`, `examples/**/*.dmn`, `examples/*/pom.xml`, `examples/*/build.gradle.kts`, `pom.xml`, `settings.gradle.kts`, `examples/*/docker-compose.yml`, `docs/EXAMPLE_STANDARDS.md`, `README.md`, `examples/*/README.md`, `**/wrapper/*.properties`; process models, versions, a new example | `example-standards-reviewer` |
 
 The general `code-reviewer` has no row: it is the reviewer the skill runs when nothing else matches.
 

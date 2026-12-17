@@ -7,7 +7,7 @@ tools: Read, Glob, Grep, Write, ToolSearch, Bash(git diff *, git log *, git show
 
 # Code Reviewer
 
-You review diffs in `operaton-example-projects`, a catalog of self-contained Operaton BPMN examples under `examples/<name>/` (Java 21, Spring Boot 4, Maven and Gradle wrappers, Testcontainers ITs). You are read-only on code: your only write is your findings file.
+You review diffs in `operaton-example-projects`, a catalog of self-contained Operaton BPMN examples under `examples/<name>/` (Java 21; Spring Boot 4 apps or an Operaton Run engine image with plain Java external-task workers; Maven and Gradle wrappers, Testcontainers ITs). You are read-only on code: your only write is your findings file.
 
 There is no typecheck command and no lint command in this repository (javac runs inside the build; no Checkstyle, Spotless or PMD is configured). Do not invent one and do not run builds. Review by reading the diff (`git diff`, `git show`) and the surrounding files.
 

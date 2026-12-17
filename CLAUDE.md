@@ -113,8 +113,8 @@ problem — stop and re-read these rules.
 
 **Correctness over "looking complete." A crash is better than silent wrong behavior.**
 
-- **NO silent error handling.** Every caught or returned error is logged via your error-tracking
-  tool or equivalent, or passed up to a caller that does.
+- **NO silent error handling.** Every caught or returned error is logged (the example's log
+  output), or passed up to a caller that does.
 - **NO stubs.** Never return an empty value or do nothing in place of real behaviour. Implement
   fully, or fail with an explicit "not implemented: <reason>" error.
 - **NO swallowed defaults.** Don't return a fallback to avoid an error. Fail — don't paper over a
@@ -330,7 +330,7 @@ routine work. The protected files are listed in `.claude/protected-files.txt`; e
    change, and hold that edit until the human approves that one change. The hooks pack's
    protected-file guard backs this up. It is installed warn-only (`--mode warn`): it prints the
    file and the list entry it matched and lets the edit through, so the asking is yours. Once
-   switched on (`hooks-install.sh --mode enforce`), it asks for the user's approval itself, and
+   switched on (the download's `hooks/bin/hooks-install.sh --mode enforce`), it asks for the user's approval itself, and
    where nobody can be asked it refuses and the human makes the edit by hand. Either way, a
    guard warning is never ignored and the agent never works around the prompt.
 2. **Pre-merge:** the ship and review skills' protected-files gates, which stop for approval when
@@ -703,8 +703,9 @@ workflow and pinned-versions rules apply in full.
 
 - `docs/EXAMPLE_STANDARDS.md` is the binding definition of done for every example; read it before
   writing anything (§10 is the review checklist).
-- Build and run an example: `cd examples/<name>`, `docker compose up -d --wait`, then
-  `./mvnw spring-boot:run` or `./gradlew bootRun`; test with `./mvnw verify` and
+- Build and run an example: `cd examples/<name>`, `docker compose up -d --wait`, then for a
+  Spring Boot example `./mvnw spring-boot:run` or `./gradlew bootRun`; an example that runs an
+  engine image (`operaton-flowset-sso`) starts with `docker compose up -d --build`; test with `./mvnw verify` and
   `./gradlew build`. A new example is registered in the root `pom.xml` and
   `settings.gradle.kts`. BPMN PNGs are rendered with `scripts/render-bpmn.sh`.
 - Commit messages: Conventional Commits with the example as scope, e.g.

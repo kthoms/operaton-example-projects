@@ -25,10 +25,10 @@ TEST_CMD            — per example: `./mvnw verify` (failsafe runs the `*IT` cl
 TYPECHECK_CMD       — none in this repository (javac runs inside the build)
 LINT_CMD            — none in this repository (no Checkstyle, Spotless or PMD configured)
 BUILD_CMD           — same as TEST_CMD (`./mvnw verify`, `./gradlew build`)
-DEV_SERVER_CMD      — none in this repository (no end-to-end runner config; each example fixes its own ports in its docker-compose.yml); an example's app starts with `./mvnw spring-boot:run` or `./gradlew bootRun`
+DEV_SERVER_CMD      — none in this repository (no end-to-end runner config; each example fixes its own ports in its docker-compose.yml); a Spring Boot example's app starts with `./mvnw spring-boot:run` or `./gradlew bootRun`; an example that runs an engine image (operaton-flowset-sso) starts with `docker compose up -d --build`
 E2E_PORT / QA_PORT  — none in this repository (no end-to-end runner config; each example fixes its own ports in its docker-compose.yml)
 DOCS_ROOT           — docs/ (see "Documentation Structure")
-HOOKS_DIR           — none yet (the hooks pack installs into `.claude/hooks/`, with its per-repository values in `.claude/hooks/hooks.env`)
+HOOKS_DIR           — `.claude/hooks/` (warn mode; per-repository values in `.claude/hooks/hooks.env`)
 TOKEN_BUDGET_MODES  — Frugal / Parallel / Max Parallel (Parallel is the default)
 ```
 
@@ -532,7 +532,7 @@ Always check: no duplicate sequence numbers, full quality gate green, and — fo
 
 ## Git Workflow Details
 
-**Standard flow:** branch off the base branch → commit → push → open a PR targeting `main` → review → merge → delete the branch. Direct commits to the base branch are fine for trivial fixes/docs; feature branches are preferred for anything reviewable.
+**Standard flow:** branch off the base branch → commit → push → open a PR targeting `main` → review → merge → delete the branch.
 
 **Multiple PRs from one branch:** a merged PR does not block opening a new PR from the same branch. New commits on an already-merged-once branch just need a push and a new PR — don't create a fresh branch and cherry-pick, that's wasted motion.
 
@@ -845,15 +845,16 @@ A small set of hooks reduces context waste mechanically rather than relying on t
 
 **3. Read-once enforcement (PreToolUse hook on the read tool).** Blocks or warns on re-reading a file within a TTL window if its mtime hasn't changed since the last read in this session. Forces "reference your prior read" instead of "re-fetch and re-pay the token cost."
 
-**The installed pack.** The HumanMaxxing hooks pack (the download's `hooks/` folder) holds three
+**The installed pack.** The HumanMaxxing hooks pack (the download's `hooks/` folder) holds four
 hooks, installed into `.claude/hooks/` by `hooks/bin/hooks-install.sh`: the protected-file guard
 (for any change to a file in `.claude/protected-files.txt`, the hook settings files or the hooks
 folder), the commit check (for a commit while `COMMIT_CHECK_CMD` in `.claude/hooks/hooks.env`
-fails) and the pending-question reprint (a hook that shows the question still waiting for an
-answer again; see Pending Questions). The guard and the commit check are installed in warn-only
+fails), the pending-question reprint (a hook that shows the question still waiting for an
+answer again; see Pending Questions) and the review nudge (once per session, a reminder to run
+the review-code skill before stopping when reviewable files changed and no review covers them). The guard and the commit check are installed in warn-only
 mode (`--mode warn`): they print what they found and let the action through. Switching them to
 blocking (the guard asks for the user's approval, the commit check refuses the commit) is
-`hooks-install.sh --mode enforce`, a separate decision the team takes later. When the hooks were
+the download's `hooks/bin/hooks-install.sh --mode enforce`, a separate decision the team takes later. When the hooks were
 declined at install, none of them is installed: install them later the same way as "Recreation"
 below. The scripts hold no values of this repository; `hooks.env`, the protected list and the
 settings file's `hooks` block do. `hooks-check.sh` beside them is the session-start
