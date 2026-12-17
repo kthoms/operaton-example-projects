@@ -21,9 +21,15 @@ class PortalIT {
 
     static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
 
+    /**
+     * Keycloak runs with the hostname setup of OpenShift (external issuer, internal back channel), so every login here
+     * also proves that the portal works with it: discovery and token exchange on {@code keycloak:8080}, browser login
+     * on the external frontend, ID tokens with the external issuer.
+     */
     static final CapitolStack STACK = new CapitolStack()
         .withEngineReplicas(1)
         .withEngineEnv("OLLAMA_BASE_URL", EngineIT.UNREACHABLE_OLLAMA)
+        .withKeycloakFrontend(CapitolStack.OPENSHIFT_KEYCLOAK_FRONTEND)
         .withPortal();
 
     @BeforeAll
@@ -97,6 +103,20 @@ class PortalIT {
         PortalBrowser.Page list = koenig.login(STACK.portalUrl(), "mkoenig", PASSWORD);
         assertThat(list.body()).doesNotContain(claim);
         assertThat(koenig.get(STACK.portalUrl() + "/claims/" + claim).status()).isEqualTo(404);
+    }
+
+    @Test
+    void loginAndLogoutRunThroughKeycloaksExternalFrontend() throws Exception {
+        String loginPage = CapitolStack.OPENSHIFT_KEYCLOAK_FRONTEND + "/realms/capitol/protocol/openid-connect/auth?";
+        PortalBrowser browser = new PortalBrowser(STACK);
+        assertThat(browser.get(STACK.portalUrl() + "/claims").url()).startsWith(loginPage);
+        PortalBrowser.Page claims = browser.login(STACK.portalUrl(), "pwagner", PASSWORD);
+        assertThat(claims.status()).isEqualTo(200);
+        assertThat(claims.body()).contains("Meine Schäden");
+
+        browser.postForm(STACK.portalUrl() + "/logout", Map.of("_csrf", PortalBrowser.csrf(claims)));
+        // The logout ended the Keycloak session too (end-session endpoint on the frontend): no silent login again.
+        assertThat(browser.get(STACK.portalUrl() + "/claims").url()).startsWith(loginPage);
     }
 
     @Test

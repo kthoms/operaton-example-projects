@@ -1,0 +1,8 @@
+# The schema init script as a ConfigMap for the PostgreSQL StatefulSet (openshift/base); kept here, next to nothing
+# OpenShift-specific, because the integration tests run the same script (CapitolStack).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: postgres-init
+    files:
+      - init-schemas.sh

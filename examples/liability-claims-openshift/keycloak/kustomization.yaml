@@ -1,0 +1,8 @@
+# The realm as a ConfigMap for Keycloak's --import-realm on OpenShift (openshift/base); the integration tests import
+# the same file (CapitolStack).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: capitol-realm
+    files:
+      - capitol-realm.json

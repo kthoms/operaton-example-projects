@@ -17,19 +17,6 @@ spring:
       # The portal enforces 10 MB per document with a German message; these are only the hard limits of the container.
       max-file-size: 20MB
       max-request-size: 60MB
-  security:
-    oauth2:
-      client:
-        registration:
-          keycloak:
-            client-id: capitol-portal
-            client-secret: ${PORTAL_CLIENT_SECRET:capitol-portal-secret}
-            scope: openid
-            redirect-uri: ${portal.base-url}/login/oauth2/code/{registrationId}
-        provider:
-          keycloak:
-            issuer-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/capitol
-            user-name-attribute: preferred_username
 
 portal:
   # Absolute URL of the portal as the policyholder reaches it: redirect URI of the login and the links in mails.
@@ -39,3 +26,17 @@ portal:
     rest-url: ${ENGINE_REST_URL:http://localhost:8080/engine-rest}
     user: ${ENGINE_USER:portal-service}
     password: ${ENGINE_PASSWORD:capitol}
+  # Policyholders log in with OIDC (client capitol-portal). KEYCLOAK_URL is where the portal reaches Keycloak; the
+  # issuer and the login page come from Keycloak's discovery document (KeycloakClientRegistrations).
+  keycloak:
+    realm-url: ${KEYCLOAK_URL:http://localhost:8180}/realms/capitol
+    client-id: capitol-portal
+    client-secret: ${PORTAL_CLIENT_SECRET:capitol-portal-secret}
+
+# Health is the only web endpoint (the default); its groups liveness and readiness serve the probes on OpenShift,
+# without login. Spring Boot switches them on only when it detects Kubernetes; here they always exist.
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true

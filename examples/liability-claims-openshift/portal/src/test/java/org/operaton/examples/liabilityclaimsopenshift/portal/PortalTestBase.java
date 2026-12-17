@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -57,11 +58,12 @@ abstract class PortalTestBase {
         return jdbc.sql("select count(*) from " + table).query(Integer.class).single();
     }
 
-    /** A static registration: the real one is resolved from Keycloak's discovery document at startup. */
+    /** A static registration in place of the real one, which Keycloak's discovery document provides at the first login. */
     @TestConfiguration
     static class OidcClient {
 
         @Bean
+        @Primary
         ClientRegistrationRepository clientRegistrationRepository() {
             return new InMemoryClientRegistrationRepository(ClientRegistration.withRegistrationId("keycloak")
                 .clientId("capitol-portal").clientSecret("capitol-portal-secret")

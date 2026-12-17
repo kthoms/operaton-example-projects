@@ -18,10 +18,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A minimal browser for the portal: follows redirects by hand, keeps cookies by hand (the JDK's cookie manager
  * drops Keycloak's), and logs in through Keycloak's login form.
  *
- * <p>The portal's issuer URL is Keycloak's in-network address ({@code keycloak:8080}) and its own base URL is
- * {@code localhost:8080}, which is what the client's redirect URIs in the realm allow; neither is reachable from
- * the test JVM, so requests to these authorities go to the mapped ports, with the original Host header (the build
- * allows that with {@code jdk.httpclient.allowRestrictedHeaders=host}).
+ * <p>The servers name origins the test JVM cannot reach: Keycloak's in-network address ({@code http://keycloak:8080}),
+ * the portal's base URL ({@code http://localhost:8080}, which the client's redirect URIs in the realm allow) and, with
+ * {@link CapitolStack#withKeycloakFrontend(String)}, Keycloak's external frontend ({@code https://...}). Requests to
+ * these origins go to the mapped ports with the original Host header (the build allows that with
+ * {@code jdk.httpclient.allowRestrictedHeaders=host}); the frontend is reached like the OpenShift router does it,
+ * plain HTTP with X-Forwarded-Proto and X-Forwarded-Host.
  */
 final class PortalBrowser {
 
@@ -31,17 +33,28 @@ final class PortalBrowser {
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
         .followRedirects(HttpClient.Redirect.NEVER).build();
     private final Map<String, String> cookies = new LinkedHashMap<>();
-    private final Map<String, String> authorities = new LinkedHashMap<>();
+    private final Map<String, Target> origins = new LinkedHashMap<>();
 
-    PortalBrowser(CapitolStack stack) {
-        authorities.put("keycloak:8080", URI.create(stack.keycloakUrl()).getAuthority());
-        authorities.put(URI.create(CapitolStack.PORTAL_BASE_URL).getAuthority(), URI.create(stack.portalUrl()).getAuthority());
+    /** Where requests to an origin really go, and whether they arrive as from the OpenShift router. */
+    private record Target(String origin, boolean viaRouter) {
     }
 
-    /** The URL a user would see, for the mapped one. */
+    PortalBrowser(CapitolStack stack) {
+        origins.put("http://keycloak:8080", new Target(stack.keycloakUrl(), false));
+        origins.put(CapitolStack.PORTAL_BASE_URL, new Target(stack.portalUrl(), false));
+        if (stack.keycloakFrontend != null) {
+            origins.put(stack.keycloakFrontend, new Target(stack.keycloakUrl(), true));
+        }
+    }
+
+    private static String origin(URI uri) {
+        return uri.getScheme() + "://" + uri.getAuthority();
+    }
+
+    /** The URL the request goes to, for the one a user would see. */
     private URI real(URI uri) {
-        String mapped = authorities.get(uri.getAuthority());
-        return mapped == null ? uri : URI.create(uri.toString().replace("//" + uri.getAuthority(), "//" + mapped));
+        Target target = origins.get(origin(uri));
+        return target == null ? uri : URI.create(target.origin() + uri.toString().substring(origin(uri).length()));
     }
 
     Page get(String url) throws Exception {
@@ -66,10 +79,14 @@ final class PortalBrowser {
         for (int hops = 0; hops < 15; hops++) {
             HttpRequest.Builder next = hops == 0 ? request : HttpRequest.newBuilder().GET();
             next.uri(real(current)).header("Accept", "text/html");
-            if (authorities.containsKey(current.getAuthority())) {
+            Target target = origins.get(origin(current));
+            if (target != null) {
                 // The server sees the authority it is known by (issuer, redirect URI), not the mapped port.
                 // Needs -Djdk.httpclient.allowRestrictedHeaders=host, set by the build.
                 next.header("Host", current.getAuthority());
+                if (target.viaRouter()) {
+                    next.header("X-Forwarded-Proto", current.getScheme()).header("X-Forwarded-Host", current.getHost());
+                }
             }
             if (!cookies.isEmpty()) {
                 next.header("Cookie", String.join("; ", cookies.entrySet().stream().map(c -> c.getKey() + "=" + c.getValue()).toList()));

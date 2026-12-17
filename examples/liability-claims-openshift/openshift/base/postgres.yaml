@@ -1,0 +1,85 @@
+# One PostgreSQL 16 for everything (database "capitol", one schema and user per service, created by
+# postgres/init-schemas.sh on the first start). The official image runs under the restricted SCC: an arbitrary UID
+# (nss_wrapper fakes its passwd entry) with the data directory in a subdirectory of the volume, which the pod's
+# fsGroup makes writable.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:16-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: capitol
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: postgres-password } }
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: OPERATON_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: operaton-db-password } }
+            - name: KEYCLOAK_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: keycloak-db-password } }
+            - name: FLOWSET_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: flowset-db-password } }
+            - name: PORTAL_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: portal-db-password } }
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "capitol", "-h", "127.0.0.1"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "capitol", "-h", "127.0.0.1"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+            defaultMode: 0555
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi

@@ -1,0 +1,138 @@
+# The four images built inside the cluster from the example's Dockerfiles (Docker strategy, binary source): deploy.sh
+# runs "./mvnw -B -ntp package -DskipTests", then "oc start-build <name> --from-dir=<context> --follow" with a context
+# that holds the module directory and what Maven staged under <module>/target/docker (the build arg ARTIFACTS).
+# The context root is the example root, as for "docker build -f <module>/Dockerfile ." there. Each ImageStream
+# resolves its local name (lookupPolicy.local), so Deployments reference the images as <name>:dev.
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: engine
+  labels:
+    app.kubernetes.io/component: image-build
+spec:
+  lookupPolicy:
+    local: true
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: engine
+  labels:
+    app.kubernetes.io/component: image-build
+spec:
+  runPolicy: Serial
+  successfulBuildsHistoryLimit: 2
+  failedBuildsHistoryLimit: 2
+  source:
+    type: Binary
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: engine/Dockerfile
+      buildArgs:
+        - name: ARTIFACTS
+          value: engine/target/docker
+  output:
+    to:
+      kind: ImageStreamTag
+      name: engine:dev
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: portal
+  labels:
+    app.kubernetes.io/component: image-build
+spec:
+  lookupPolicy:
+    local: true
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: portal
+  labels:
+    app.kubernetes.io/component: image-build
+spec:
+  runPolicy: Serial
+  successfulBuildsHistoryLimit: 2
+  failedBuildsHistoryLimit: 2
+  source:
+    type: Binary
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: portal/Dockerfile
+      buildArgs:
+        - name: ARTIFACTS
+          value: portal/target/docker
+  output:
+    to:
+      kind: ImageStreamTag
+      name: portal:dev
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: worker-java
+  labels:
+    app.kubernetes.io/component: image-build
+spec:
+  lookupPolicy:
+    local: true
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: worker-java
+  labels:
+    app.kubernetes.io/component: image-build
+spec:
+  runPolicy: Serial
+  successfulBuildsHistoryLimit: 2
+  failedBuildsHistoryLimit: 2
+  source:
+    type: Binary
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: worker-java/Dockerfile
+      buildArgs:
+        - name: ARTIFACTS
+          value: worker-java/target/docker
+  output:
+    to:
+      kind: ImageStreamTag
+      name: worker-java:dev
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: worker-bash
+  labels:
+    app.kubernetes.io/component: image-build
+spec:
+  lookupPolicy:
+    local: true
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: worker-bash
+  labels:
+    app.kubernetes.io/component: image-build
+spec:
+  runPolicy: Serial
+  successfulBuildsHistoryLimit: 2
+  failedBuildsHistoryLimit: 2
+  source:
+    type: Binary
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: worker-bash/Dockerfile
+  output:
+    to:
+      kind: ImageStreamTag
+      name: worker-bash:dev

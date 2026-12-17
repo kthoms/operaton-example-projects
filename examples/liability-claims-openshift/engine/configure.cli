@@ -1,6 +1,7 @@
 # Configures standalone.xml at image build time (offline, embedded server). Values that differ per
 # environment stay WildFly expressions resolved from the container environment at start:
-# DB_URL, DB_USER, DB_PASSWORD, KEYCLOAK_URL. The ai-llm plugin reads OLLAMA_BASE_URL and LLM_TEXT_MODEL itself.
+# DB_URL, DB_USER, DB_PASSWORD, KEYCLOAK_URL, KEYCLOAK_CLIENT_SECRET (the secret of the realm client
+# operaton-identity-service; never part of the image). The ai-llm plugin reads OLLAMA_BASE_URL and LLM_TEXT_MODEL itself.
 embed-server --std-out=echo --server-config=standalone.xml
 
 batch
@@ -40,7 +41,7 @@ batch
             "keycloakIssuerUrl" => "${env.KEYCLOAK_URL}/realms/capitol", \
             "keycloakAdminUrl" => "${env.KEYCLOAK_URL}/admin/realms/capitol", \
             "clientId" => "operaton-identity-service", \
-            "clientSecret" => "operaton-identity-secret", \
+            "clientSecret" => "${env.KEYCLOAK_CLIENT_SECRET}", \
             "useUsernameAsOperatonUserId" => "true", \
             "useGroupPathAsOperatonGroupId" => "true", \
             "administratorGroupName" => "operaton-admin" \

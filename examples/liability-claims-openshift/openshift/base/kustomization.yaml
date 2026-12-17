@@ -1,0 +1,28 @@
+# The Capitol platform on OpenShift Local: every resource of namespace "capitol" with one replica each. The overlays
+# set the replicas of the doubled platform apps (demo: engine, Flowset Control, Flowset Tasklist and Keycloak twice;
+# lean: Flowset Control and Keycloak once). deploy.sh applies an overlay, never the base alone.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: capitol
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: capitol
+    includeSelectors: false
+
+resources:
+  - ../../postgres
+  - ../../keycloak
+  - secrets.yaml
+  - config.yaml
+  - builds.yaml
+  - postgres.yaml
+  - keycloak.yaml
+  - engine.yaml
+  - flowset-control.yaml
+  - flowset-tasklist.yaml
+  - portal.yaml
+  - worker-java.yaml
+  - worker-bash.yaml
+  - mailpit.yaml

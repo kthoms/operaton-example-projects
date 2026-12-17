@@ -1,0 +1,15 @@
+# The demo of the design: the platform apps twice (engine, Flowset Control, Flowset Tasklist, Keycloak), portal,
+# workers, Mailpit and PostgreSQL once. deploy.sh applies this overlay; deploy.sh --lean applies "lean".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+replicas:
+  - name: engine
+    count: 2
+  - name: flowset-control
+    count: 2
+  - name: flowset-tasklist
+    count: 2
+  - name: keycloak
+    count: 2

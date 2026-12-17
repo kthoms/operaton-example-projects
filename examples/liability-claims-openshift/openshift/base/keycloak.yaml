@@ -1,0 +1,129 @@
+# Keycloak in production mode on schema "keycloak", clustered: the replicas find each other through DNS on the
+# headless Service keycloak-discovery (JGroups stack "kubernetes") and share sessions in Infinispan, so a login
+# survives the loss of a pod. The realm is imported from the ConfigMap capitol-realm when it does not exist yet.
+#
+# Hostname: the issuer and the browser endpoints are always https://keycloak.apps-crc.testing (the edge-TLS Route,
+# KC_HOSTNAME), whoever asks. The back channel is dynamic (KC_HOSTNAME_BACKCHANNEL_DYNAMIC): pods talk to
+# http://keycloak:8080 and get token, key and user-info endpoints on that address, so no pod needs to resolve the
+# Route's hostname or trust the router's certificate. The tokens still carry the external issuer.
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+spec:
+  selector:
+    app.kubernetes.io/name: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# JGroups discovery: every Keycloak pod, ready or not (a starting pod must find the cluster to join it).
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-discovery
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: keycloak
+  ports:
+    - name: jgroups
+      port: 7800
+      targetPort: jgroups
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: keycloak
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.6.3
+          args: ["start", "--import-realm"]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+            - name: jgroups
+              containerPort: 7800
+          env:
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: jdbc:postgresql://postgres:5432/capitol
+            - name: KC_DB_SCHEMA
+              value: keycloak
+            - name: KC_DB_USERNAME
+              value: keycloak
+            - name: KC_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: keycloak-db-password } }
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: keycloak-admin-username } }
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: keycloak-admin-password } }
+            - name: KC_HOSTNAME
+              value: https://keycloak.apps-crc.testing
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "true"
+            # TLS ends at the router (edge), which forwards plain HTTP with X-Forwarded-* headers.
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_CACHE
+              value: ispn
+            - name: KC_CACHE_STACK
+              value: kubernetes
+            - name: JAVA_OPTS_APPEND
+              value: -Djgroups.dns.query=keycloak-discovery.capitol.svc.cluster.local
+          startupProbe:
+            httpGet: { path: /health/started, port: management }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health/ready, port: management }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health/live, port: management }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 896Mi }
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+      volumes:
+        - name: realm
+          configMap:
+            name: capitol-realm
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: keycloak
+spec:
+  host: keycloak.apps-crc.testing
+  to:
+    kind: Service
+    name: keycloak
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

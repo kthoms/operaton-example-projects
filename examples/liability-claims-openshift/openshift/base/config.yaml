@@ -1,0 +1,19 @@
+# Settings shared by several components. Ollama runs on the Mac, not in the cluster: OpenShift Local resolves
+# host.crc.testing to the host, where Ollama must listen on all interfaces (OLLAMA_HOST=0.0.0.0, see deploy.sh).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: capitol-config
+data:
+  # Server-side address of Keycloak for every pod (back channel: tokens, keys, user info, admin API). Browsers use
+  # https://keycloak.apps-crc.testing, which Keycloak announces as its issuer (KC_HOSTNAME in keycloak.yaml).
+  KEYCLOAK_URL: http://keycloak:8080
+  ENGINE_REST_URL: http://engine:8080/engine-rest
+  PORTAL_INTERNAL_URL: http://portal:8080
+  PORTAL_BASE_URL: https://portal.apps-crc.testing
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  # OpenAI-style base URL; the engine's ai-llm plugin uses it as is, the Bash worker strips /v1 for the native API.
+  OLLAMA_BASE_URL: http://host.crc.testing:11434/v1
+  LLM_TEXT_MODEL: qwen2.5:3b
+  LLM_VISION_MODEL: qwen2.5vl:3b

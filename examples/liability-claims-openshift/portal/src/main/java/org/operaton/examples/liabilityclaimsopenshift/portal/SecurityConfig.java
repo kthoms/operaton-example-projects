@@ -36,7 +36,8 @@ import java.util.Set;
 /**
  * Two filter chains. {@code /internal/**}: stateless, only with the shared token, no session and no CSRF (a
  * machine API; nothing a browser holds can authenticate it). Everything else: OIDC login against Keycloak,
- * CSRF on, and only the group {@code versicherungsnehmer} (the {@code groups} claim) may use the portal.
+ * CSRF on, and only the group {@code versicherungsnehmer} (the {@code groups} claim) may use the portal; the health
+ * endpoint (status only, for the probes) is open.
  */
 @Configuration
 class SecurityConfig {
@@ -63,7 +64,7 @@ class SecurityConfig {
         OidcClientInitiatedLogoutSuccessHandler logout = new OidcClientInitiatedLogoutSuccessHandler(registrations);
         return http
             .authorizeHttpRequests(requests -> requests
-                .requestMatchers("/error", "/portal.css").permitAll()
+                .requestMatchers("/error", "/portal.css", "/actuator/health", "/actuator/health/**").permitAll()
                 .anyRequest().hasRole(POLICYHOLDER_GROUP))
             // The only login is Keycloak: straight to it instead of a page offering one link.
             .oauth2Login(login -> login.loginPage("/oauth2/authorization/keycloak"))

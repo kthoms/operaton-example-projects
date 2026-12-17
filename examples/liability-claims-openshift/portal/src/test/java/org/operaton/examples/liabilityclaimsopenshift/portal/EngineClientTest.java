@@ -33,7 +33,7 @@ class EngineClientTest {
         RestClient.Builder builder = RestClient.builder();
         engine = MockRestServiceServer.bindTo(builder).build();
         client = new EngineClient(builder, new PortalProperties("http://portal", "token",
-            new PortalProperties.Engine("http://engine/engine-rest", "portal-service", "secret")));
+            new PortalProperties.Engine("http://engine/engine-rest", "portal-service", "secret"), null));
     }
 
     @Test

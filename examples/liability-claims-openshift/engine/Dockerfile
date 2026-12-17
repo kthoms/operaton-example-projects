@@ -7,7 +7,8 @@
 #   ./gradlew assemble && docker build -f engine/Dockerfile --build-arg ARTIFACTS=engine/build/docker .
 #
 # Runtime environment: DB_URL (e.g. jdbc:postgresql://postgres:5432/capitol?currentSchema=operaton), DB_USER,
-# DB_PASSWORD, KEYCLOAK_URL (e.g. http://keycloak:8080), OLLAMA_BASE_URL, LLM_TEXT_MODEL.
+# DB_PASSWORD, KEYCLOAK_URL (e.g. http://keycloak:8080), KEYCLOAK_CLIENT_SECRET (secret of the realm client
+# operaton-identity-service), OLLAMA_BASE_URL, LLM_TEXT_MODEL.
 FROM operaton/wildfly:2.2.2-jdk21
 
 ARG ARTIFACTS

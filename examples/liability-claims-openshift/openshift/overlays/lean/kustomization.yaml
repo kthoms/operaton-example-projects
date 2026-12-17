@@ -1,0 +1,11 @@
+# The demo for a tight memory budget (design spec section 7): Keycloak and Flowset Control once, the engine and
+# Flowset Tasklist stay twice.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../demo
+replicas:
+  - name: flowset-control
+    count: 1
+  - name: keycloak
+    count: 1

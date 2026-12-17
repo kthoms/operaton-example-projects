@@ -21,7 +21,7 @@ import java.util.Map;
 
 /**
  * The Capitol stack the ITs run against: one network, PostgreSQL 16 with the schemas of every service
- * ({@code postgres/init.sql}), Keycloak on schema {@code keycloak} importing {@code keycloak/capitol-realm.json}
+ * ({@code postgres/init-schemas.sh}, the script the OpenShift StatefulSet runs too), Keycloak on schema {@code keycloak} importing {@code keycloak/capitol-realm.json}
  * and the WildFly engine image built from {@code engine/Dockerfile} with what the build staged; optionally the
  * portal image built from {@code portal/Dockerfile}, Mailpit, the Java worker built from
  * {@code worker-java/Dockerfile}, the Bash worker built from {@code worker-bash/Dockerfile} and, started on demand by
@@ -66,8 +66,11 @@ final class CapitolStack implements AutoCloseable {
     final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
         .withNetwork(network).withNetworkAliases("postgres")
         .withDatabaseName(DATABASE).withUsername("postgres").withPassword("postgres")
-        .withCopyFileToContainer(MountableFile.forClasspathResource("postgres/init.sql"),
-            "/docker-entrypoint-initdb.d/init.sql");
+        .withEnv("OPERATON_DB_PASSWORD", "operaton").withEnv("KEYCLOAK_DB_PASSWORD", "keycloak")
+        .withEnv("FLOWSET_DB_PASSWORD", "flowset").withEnv("PORTAL_DB_PASSWORD", "portal")
+        .withCopyFileToContainer(
+            MountableFile.forHostPath(existing(EXAMPLE_ROOT.resolve("postgres/init-schemas.sh")), 0755),
+            "/docker-entrypoint-initdb.d/init-schemas.sh");
 
     @SuppressWarnings("resource")
     final GenericContainer<?> keycloak = new GenericContainer<>("quay.io/keycloak/keycloak:26.6.3")
@@ -87,6 +90,12 @@ final class CapitolStack implements AutoCloseable {
         .withExposedPorts(8080)
         .waitingFor(Wait.forHttp("/realms/" + REALM).forPort(8080)
             .withStartupTimeout(Duration.ofMinutes(3)));
+
+    /** Keycloak's frontend URL on OpenShift: the issuer and the browser endpoints (its Route). */
+    static final String OPENSHIFT_KEYCLOAK_FRONTEND = "https://keycloak.apps-crc.testing";
+
+    /** Keycloak's fixed frontend URL once set with {@link #withKeycloakFrontend(String)}, otherwise null. */
+    String keycloakFrontend;
 
     final List<GenericContainer<?>> engines = new ArrayList<>();
 
@@ -111,6 +120,20 @@ final class CapitolStack implements AutoCloseable {
     private boolean withJavaWorker;
     private boolean withBashWorker;
     private boolean engineUsesOllama;
+
+    /**
+     * Runs Keycloak with the hostname setup of the OpenShift deployment ({@code openshift/base/keycloak.yaml}): the
+     * issuer and the browser endpoints are always {@code frontend}, the back channel answers on the address it is
+     * asked on, so the engine and the portal keep using {@code http://keycloak:8080}. {@link PortalBrowser} reaches
+     * the frontend like the OpenShift router does (plain HTTP with X-Forwarded headers).
+     */
+    CapitolStack withKeycloakFrontend(String frontend) {
+        keycloakFrontend = frontend;
+        keycloak.withEnv("KC_HOSTNAME", frontend)
+            .withEnv("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true")
+            .withEnv("KC_PROXY_HEADERS", "xforwarded");
+        return this;
+    }
 
     /** Sets an environment variable of every engine container, e.g. {@code OLLAMA_BASE_URL}. */
     CapitolStack withEngineEnv(String name, String value) {
@@ -305,6 +328,7 @@ final class CapitolStack implements AutoCloseable {
             .withEnv("DB_URL", "jdbc:postgresql://postgres:5432/" + DATABASE + "?currentSchema=operaton")
             .withEnv("DB_USER", "operaton").withEnv("DB_PASSWORD", "operaton")
             .withEnv("KEYCLOAK_URL", "http://keycloak:8080")
+            .withEnv("KEYCLOAK_CLIENT_SECRET", "operaton-identity-secret")
             .withEnv(engineEnv)
             .withExposedPorts(8080)
             // WFLYSRV0025: started; WFLYSRV0026: started with errors (a failed deployment), rejected by requireCleanStart.

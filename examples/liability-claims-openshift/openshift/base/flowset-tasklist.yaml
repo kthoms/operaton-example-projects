@@ -1,0 +1,133 @@
+# Flowset Tasklist: a single-page app served by nginx. Users log in with their Keycloak username and password, which
+# the app sends as HTTP Basic credentials to the engine REST API (BASIC auth type, as in the reference example
+# operaton-flowset-sso, ADR-001): the engine checks them against Keycloak, policyholders are refused there. The app
+# calls the API on its own origin (/engine-rest), which a second Route on the same host sends to the engine.
+#
+# Stateless (the credentials stay in the browser), so the replicas need no sticky sessions.
+#
+# Restricted SCC: the image runs nginx as root on port 80 and writes env.js into the web root at start. Here nginx
+# runs with its own configuration (port 8080, pid and temp files below /tmp) and env.js comes from this ConfigMap.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: flowset-tasklist
+data:
+  env.js: |
+    window.env = {
+      VITE_APP_LOCALE: "de",
+      VITE_BPM_ENGINE_API_URL: "/engine-rest",
+      VITE_BPM_ENGINE_TYPE: "OPERATON",
+      VITE_APP_AUTH_TYPE: "BASIC"
+    };
+  nginx.conf: |
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr notice;
+    events { worker_connections 1024; }
+    http {
+      include /etc/nginx/mime.types;
+      default_type application/octet-stream;
+      access_log /dev/stdout;
+      client_body_temp_path /tmp/client_temp;
+      proxy_temp_path /tmp/proxy_temp;
+      fastcgi_temp_path /tmp/fastcgi_temp;
+      uwsgi_temp_path /tmp/uwsgi_temp;
+      scgi_temp_path /tmp/scgi_temp;
+      server {
+        listen 8080;
+        location = /env.js { alias /etc/flowset-tasklist/env.js; }
+        location = /healthz { access_log off; return 200 "ok\n"; }
+        location / {
+          root /usr/share/nginx/html;
+          index index.html;
+          try_files $uri $uri/ /index.html;
+        }
+      }
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flowset-tasklist
+spec:
+  selector:
+    app.kubernetes.io/name: flowset-tasklist
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flowset-tasklist
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: flowset-tasklist
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: flowset-tasklist
+    spec:
+      containers:
+        - name: flowset-tasklist
+          image: docker.io/flowset/flowset-tasklist-react-community:2026.0.1
+          command: ["nginx", "-c", "/etc/flowset-tasklist/nginx.conf", "-g", "daemon off;"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - name: config
+              mountPath: /etc/flowset-tasklist
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: flowset-tasklist
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: tasklist
+spec:
+  host: tasklist.apps-crc.testing
+  to:
+    kind: Service
+    name: flowset-tasklist
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+---
+# The engine REST API on the Tasklist's origin (the router picks the longest matching path).
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: tasklist-engine-rest
+spec:
+  host: tasklist.apps-crc.testing
+  path: /engine-rest
+  to:
+    kind: Service
+    name: engine
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

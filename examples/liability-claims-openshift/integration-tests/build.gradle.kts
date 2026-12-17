@@ -51,6 +51,8 @@ tasks.test {
     inputs.file(projectDir.parentFile.resolve("portal/Dockerfile")).withPropertyName("portalDockerfile")
     inputs.file(projectDir.parentFile.resolve("worker-java/Dockerfile")).withPropertyName("workerDockerfile")
     inputs.dir(projectDir.parentFile.resolve("worker-bash")).withPropertyName("bashWorkerImage")
+    inputs.dir(projectDir.parentFile.resolve("postgres")).withPropertyName("postgresInit")
+    inputs.dir(projectDir.parentFile.resolve("keycloak")).withPropertyName("keycloakRealm")
     inputs.files(project("$example:worker-java").tasks.named("stageWorker")).withPropertyName("workerArtifacts")
     inputs.files(project("$example:portal").tasks.named("bootJar")).withPropertyName("portalJar")
     systemProperty("example.root", projectDir.parentFile.absolutePath)

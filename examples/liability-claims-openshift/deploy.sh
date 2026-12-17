@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# Brings up the Capitol platform on OpenShift Local (CRC) in project "capitol" and checks it with smoke.sh.
+# Idempotent: a second run reuses the running cluster, rebuilds the four images, applies the manifests again and
+# restarts what was rebuilt.
+#
+#   ./deploy.sh [--lean] [--pull-secret-file <file>]
+#
+#   --lean                 overlay "lean": Keycloak and Flowset Control once instead of twice (tight memory)
+#   --pull-secret-file     your OpenShift Local pull secret (https://console.redhat.com/openshift/create/local),
+#                          needed for the first "crc start" only; also read from CRC_PULL_SECRET_FILE. The secret
+#                          is passed to crc and never stored by this script.
+#
+# Needs: crc (OpenShift Local), JDK 21 (the Maven wrapper builds the artifacts), Ollama on this Mac listening on all
+# interfaces with the models of openshift/base/config.yaml, and the volume /Volumes/SSD990 (the CRC VM and the
+# models live there, never on the internal disk).
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+SSD=/Volumes/SSD990
+CRC_DATA="$SSD/data/crc"
+PROJECT=capitol
+BUILT_IMAGES=(engine portal worker-java worker-bash)
+DEPLOYMENTS=(keycloak engine flowset-control flowset-tasklist portal worker-java worker-bash mailpit)
+
+overlay=demo
+pull_secret_file="${CRC_PULL_SECRET_FILE:-}"
+while (($# > 0)); do
+  case "$1" in
+    --lean) overlay=lean ;;
+    --pull-secret-file)
+      [[ $# -ge 2 ]] || { echo "deploy.sh: --pull-secret-file needs a file" >&2; exit 2; }
+      pull_secret_file="$2"
+      shift
+      ;;
+    -h | --help)
+      sed -n '2,15p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "deploy.sh: unknown argument $1 (see --help)" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+die() {
+  echo "deploy.sh: $*" >&2
+  exit 1
+}
+step() { printf '\n==> %s\n' "$*"; }
+warn() { echo "WARNING: $*" >&2; }
+
+# --- Prerequisites ---------------------------------------------------------------------------------------------
+
+step "Checking prerequisites"
+
+command -v crc >/dev/null || die "crc not found: install OpenShift Local (https://developers.redhat.com/products/openshift-local)."
+command -v jq >/dev/null || die "jq not found."
+
+mount | grep -F " on $SSD " >/dev/null || die "$SSD is not mounted. The CRC VM and the Ollama models live there; mount it first."
+if [[ -L "$HOME/.crc" ]]; then
+  [[ "$(readlink "$HOME/.crc")" == "$CRC_DATA" ]] || die "$HOME/.crc points to $(readlink "$HOME/.crc"), expected $CRC_DATA."
+elif [[ -e "$HOME/.crc" ]]; then
+  die "$HOME/.crc is a directory on the internal disk; move it to $CRC_DATA and link it: ln -s $CRC_DATA $HOME/.crc"
+else
+  mkdir -p "$CRC_DATA"
+  ln -s "$CRC_DATA" "$HOME/.crc"
+  echo "Linked $HOME/.crc -> $CRC_DATA"
+fi
+
+if command -v colima >/dev/null && colima status >/dev/null 2>&1; then
+  warn "Colima is running and holds its memory (8 GB); the cluster needs 16 GB. Stop it with: colima stop"
+fi
+
+# Ollama runs on the Mac; the pods reach it as host.crc.testing, so it must listen on all interfaces. That exposes
+# its API (no authentication) to the local network too, unless the macOS firewall blocks it.
+command -v ollama >/dev/null || die "ollama not found: install Ollama (https://ollama.com/download)."
+ollama list >/dev/null 2>&1 || die "Ollama is not running: start the Ollama app."
+listeners="$(lsof -nP -iTCP:11434 -sTCP:LISTEN 2>/dev/null || true)"
+if ! grep -E '(\*|0\.0\.0\.0|\[::\]):11434' <<<"$listeners" >/dev/null; then
+  die "Ollama listens on localhost only; the cluster cannot reach it. For the Ollama app run
+    launchctl setenv OLLAMA_HOST 0.0.0.0
+  and restart the app (for 'ollama serve': OLLAMA_HOST=0.0.0.0 ollama serve)."
+fi
+models_dir="$(launchctl getenv OLLAMA_MODELS 2>/dev/null || true)"
+models_dir="${models_dir:-$HOME/.ollama/models}"
+[[ "$(cd "$models_dir" 2>/dev/null && pwd -P)" == "$SSD"/* ]] ||
+  die "Ollama keeps its models in $models_dir, not on $SSD. Point it to $SSD/data/ollama-models (launchctl setenv OLLAMA_MODELS ..., restart the app)."
+pulled="$(ollama list | awk 'NR > 1 { print $1 }')"
+while read -r model; do
+  grep -xF "$model" <<<"$pulled" >/dev/null || die "Ollama model $model is missing: ollama pull $model"
+done < <(sed -nE 's/^ *LLM_(TEXT|VISION)_MODEL: *//p' openshift/base/config.yaml)
+
+# --- Cluster ---------------------------------------------------------------------------------------------------
+
+step "OpenShift Local: 16 GB, 6 CPUs"
+crc config set memory 16384 >/dev/null
+crc config set cpus 6 >/dev/null
+# Without a recorded answer, crc setup asks interactively whether to send usage data; the answer here is no.
+telemetry="$(crc config get consent-telemetry 2>/dev/null || true)"
+grep -Eq '(yes|no)$' <<<"$telemetry" || crc config set consent-telemetry no >/dev/null
+crc setup --check-only >/dev/null 2>&1 || crc setup
+
+status="$(crc status -o json 2>/dev/null || true)"
+if [[ "$(jq -r '.openshiftStatus // empty' <<<"$status" 2>/dev/null)" != "Running" ]]; then
+  step "Starting the cluster (takes several minutes)"
+  if [[ -n "$pull_secret_file" ]]; then
+    [[ -r "$pull_secret_file" ]] || die "pull secret $pull_secret_file is not readable."
+    crc start --pull-secret-file "$pull_secret_file"
+  else
+    crc start
+  fi
+fi
+
+eval "$(crc oc-env)"
+command -v oc >/dev/null || die "oc not found after crc oc-env."
+
+step "Logging in as developer, project $PROJECT"
+credentials="$(crc console --credentials -o json)"
+api_url="$(jq -r '.clusterConfig.url' <<<"$credentials")"
+developer_password="$(jq -r '.clusterConfig.developerCredentials.password' <<<"$credentials")"
+oc login -u developer -p "$developer_password" "$api_url" </dev/null >/dev/null
+oc get project "$PROJECT" >/dev/null 2>&1 || oc new-project "$PROJECT" --display-name="Capitol Versicherung AG" >/dev/null
+oc project "$PROJECT" >/dev/null
+
+# --- Images ----------------------------------------------------------------------------------------------------
+
+step "Building the artifacts"
+./mvnw -B -ntp package -DskipTests
+
+redeploy=false
+oc get deployment engine >/dev/null 2>&1 && redeploy=true
+
+step "Building the images in the cluster"
+oc apply -k "openshift/overlays/$overlay" -l app.kubernetes.io/component=image-build
+for image in "${BUILT_IMAGES[@]}"; do
+  # The build context is what the Dockerfile copies: the module directory without its sources and build output,
+  # plus what Maven staged in <module>/target/docker (rooted at the example root, like "docker build -f").
+  context="$(mktemp -d)"
+  tar -cf - --exclude "$image/src" --exclude "$image/target" --exclude "$image/build" "$image" | tar -xf - -C "$context"
+  if [[ "$image" != worker-bash ]]; then
+    [[ -d "$image/target/docker" ]] || die "$image/target/docker is missing; the Maven build did not stage it."
+    tar -cf - "$image/target/docker" | tar -xf - -C "$context"
+  fi
+  echo "--- $image"
+  oc start-build "$image" --from-dir="$context" --follow --wait
+  rm -rf "$context"
+done
+
+# --- Platform --------------------------------------------------------------------------------------------------
+
+step "Applying openshift/overlays/$overlay"
+oc apply -k "openshift/overlays/$overlay"
+if [[ "$redeploy" == true ]]; then
+  # The Deployments reference the images by tag; new pods resolve the tag to the image just built.
+  for image in "${BUILT_IMAGES[@]}"; do
+    oc rollout restart "deployment/$image"
+  done
+fi
+
+step "Waiting for the rollouts"
+oc rollout status statefulset/postgres --timeout=10m
+for deployment in "${DEPLOYMENTS[@]}"; do
+  oc rollout status "deployment/$deployment" --timeout=15m
+done
+
+step "Smoke check"
+./smoke.sh
+
+cat <<EOF
+
+The Capitol platform runs in project $PROJECT (overlay $overlay). The certificates are OpenShift Local's own; accept
+them in the browser once per host.
+
+  Portal (policyholders)       https://portal.apps-crc.testing
+  Flowset Tasklist (staff)     https://tasklist.apps-crc.testing
+  Flowset Control (staff)      https://control.apps-crc.testing
+  Mailpit (all mails)          https://mailpit.apps-crc.testing
+  Keycloak (admin / admin)     https://keycloak.apps-crc.testing
+  Engine REST API              https://engine.apps-crc.testing/engine-rest
+  OpenShift console            $(crc console --url 2>/dev/null || echo "crc console --url") (developer / $developer_password)
+
+Users (password capitol unless noted):
+  Policyholders                pwagner (policy PHV-100001), mkoenig (PHV-100002), sbecker (PHV-100003, expired)
+  Case handlers                bheisterkamp (Sachschaden), usteinke (Mietsache), tsteinke (Personenschaden),
+                               eburstedt (Schlüssel/Vermögen), jschirrmann (Sonstiges)
+  Department head              bstromberg
+  Administrator                demo / demo
+EOF

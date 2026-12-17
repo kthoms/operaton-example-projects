@@ -1,0 +1,37 @@
+# The Java worker (image built from worker-java/Dockerfile): topics policy-lookup, mail-send, payment-instruct, as
+# worker-service. It serves no HTTP, so it has no probes: if the process ends, the container restarts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-java
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: worker-java
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: worker-java
+    spec:
+      containers:
+        - name: worker-java
+          image: worker-java:dev
+          env:
+            - name: ENGINE_REST_URL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: ENGINE_REST_URL } }
+            - name: ENGINE_USER
+              value: worker-service
+            - name: ENGINE_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: worker-engine-password } }
+            - name: PORTAL_INTERNAL_URL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: PORTAL_INTERNAL_URL } }
+            - name: PORTAL_INTERNAL_TOKEN
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: portal-internal-token } }
+            - name: SMTP_HOST
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: SMTP_HOST } }
+            - name: SMTP_PORT
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: SMTP_PORT } }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }

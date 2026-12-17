@@ -1,0 +1,38 @@
+# The Bash worker (image built from worker-bash/Dockerfile): topic photo-check, as worker-service, with the vision
+# model of the Ollama on the Mac. It serves no HTTP, so it has no probes: if the client ends, the container restarts.
+# The memory limit leaves room for the base64-encoded photos of one claim in the request to Ollama.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-bash
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: worker-bash
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: worker-bash
+    spec:
+      containers:
+        - name: worker-bash
+          image: worker-bash:dev
+          env:
+            - name: ENGINE_REST_URL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: ENGINE_REST_URL } }
+            - name: ENGINE_USER
+              value: worker-service
+            - name: ENGINE_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: worker-engine-password } }
+            - name: PORTAL_INTERNAL_URL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: PORTAL_INTERNAL_URL } }
+            - name: PORTAL_INTERNAL_TOKEN
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: portal-internal-token } }
+            - name: OLLAMA_BASE_URL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: OLLAMA_BASE_URL } }
+            - name: LLM_VISION_MODEL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: LLM_VISION_MODEL } }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }

@@ -1,0 +1,136 @@
+# Flowset Control (Jmix/Vaadin, schema "flowset"): staff log in with Keycloak (client flowset-control, staff only),
+# Control talks to the engine with one technical user (demo, group operaton-admin).
+#
+# OIDC without discovery: the browser goes to the external authorization endpoint, Control fetches tokens, keys and
+# user info from the internal Service (the same split Keycloak's dynamic back channel gives the portal).
+#
+# Sessions: Vaadin keeps the UI state in the servlet session of the pod that served it (no shared session store in
+# the image), so a request reaching the other replica would lose the UI. The Route pins a browser to one pod with a
+# cookie; when that pod goes away, the user logs in again (SSO with Keycloak makes that a redirect).
+#
+# Restricted SCC: the image runs as root by default and writes its work files (.jmix) to the working directory, "/".
+# Under an arbitrary UID the working directory and HOME are an emptyDir.
+apiVersion: v1
+kind: Service
+metadata:
+  name: flowset-control
+spec:
+  selector:
+    app.kubernetes.io/name: flowset-control
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flowset-control
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: flowset-control
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: flowset-control
+    spec:
+      containers:
+        - name: flowset-control
+          image: docker.io/flowset/flowset-control-community:2026.0.1
+          workingDir: /work
+          ports:
+            - name: http
+              containerPort: 8081
+          env:
+            - name: HOME
+              value: /work
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=65
+            # Behind the edge-TLS Route: redirects and the OIDC callback use https and the Route's host.
+            - name: SERVER_FORWARDHEADERSSTRATEGY
+              value: native
+            - name: MAIN_DATASOURCE_URL
+              value: jdbc:postgresql://postgres:5432/capitol?currentSchema=flowset
+            - name: MAIN_DATASOURCE_USERNAME
+              value: flowset
+            - name: MAIN_DATASOURCE_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: flowset-db-password } }
+            - name: FLOWSET_CONTROL_ANALYTICS_ENABLED
+              value: "false"
+            # /actuator/health/liveness and /readiness (Spring Boot switches them on in Kubernetes anyway).
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: FLOWSET_CONTROL_ENGINE_NAME
+              value: Capitol
+            - name: FLOWSET_CONTROL_ENGINE_BASEURL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: ENGINE_REST_URL } }
+            - name: FLOWSET_CONTROL_ENGINE_AUTH_BASIC_USERNAME
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: control-engine-username } }
+            - name: FLOWSET_CONTROL_ENGINE_AUTH_BASIC_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: control-engine-password } }
+            - name: FLOWSET_CONTROL_SECURITY_LOGINMODE
+              value: oidc
+            - name: JMIX_OIDC_USEDEFAULTCONFIGURATION
+              value: "true"
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENTID
+              value: flowset-control
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENTSECRET
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: flowset-control-client-secret } }
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_AUTHORIZATIONGRANTTYPE
+              value: authorization_code
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_SCOPE
+              value: openid, profile, roles
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_REDIRECTURI
+              value: https://control.apps-crc.testing/login/oauth2/code/keycloak
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_AUTHORIZATIONURI
+              value: https://keycloak.apps-crc.testing/realms/capitol/protocol/openid-connect/auth
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_TOKENURI
+              value: http://keycloak:8080/realms/capitol/protocol/openid-connect/token
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_USERINFOURI
+              value: http://keycloak:8080/realms/capitol/protocol/openid-connect/userinfo
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_JWKSETURI
+              value: http://keycloak:8080/realms/capitol/protocol/openid-connect/certs
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_USERNAMEATTRIBUTE
+              value: preferred_username
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI
+              value: http://keycloak:8080/realms/capitol/protocol/openid-connect/certs
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { memory: 768Mi }
+          volumeMounts:
+            - name: work
+              mountPath: /work
+      volumes:
+        - name: work
+          emptyDir: {}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: control
+  annotations:
+    # Sticky sessions with a cookie of this name (pod-local Vaadin sessions, see above).
+    router.openshift.io/cookie_name: flowset-control-route
+spec:
+  host: control.apps-crc.testing
+  to:
+    kind: Service
+    name: flowset-control
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

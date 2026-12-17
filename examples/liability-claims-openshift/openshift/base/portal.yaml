@@ -1,0 +1,88 @@
+# The Capitol portal (image built from portal/Dockerfile): policyholders log in with Keycloak, the workers use its
+# internal API. It reads Keycloak's discovery document from the internal Service (KEYCLOAK_URL) and takes the
+# external issuer and login/logout endpoints from it (see keycloak.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: portal
+spec:
+  selector:
+    app.kubernetes.io/name: portal
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: portal
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: portal
+    spec:
+      containers:
+        - name: portal
+          image: portal:dev
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Behind the edge-TLS Route: redirects use https and the Route's host.
+            - name: SERVER_FORWARDHEADERSSTRATEGY
+              value: native
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/capitol?currentSchema=portal
+            - name: DB_USER
+              value: portal
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: portal-db-password } }
+            - name: KEYCLOAK_URL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: KEYCLOAK_URL } }
+            - name: PORTAL_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: portal-client-secret } }
+            - name: PORTAL_BASE_URL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: PORTAL_BASE_URL } }
+            - name: PORTAL_INTERNAL_TOKEN
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: portal-internal-token } }
+            - name: ENGINE_REST_URL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: ENGINE_REST_URL } }
+            - name: ENGINE_USER
+              value: portal-service
+            - name: ENGINE_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: portal-engine-password } }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: portal
+spec:
+  host: portal.apps-crc.testing
+  to:
+    kind: Service
+    name: portal
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

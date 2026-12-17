@@ -1,0 +1,91 @@
+# Operaton on WildFly (image built from engine/Dockerfile). The replicas share the database; the job executor runs
+# on each of them. Only the REST API is deployed (HTTP Basic, checked against Keycloak).
+#
+# Probes: an open port says nothing about the engine. The engine list of the REST API (/engine-rest/engine, open
+# without credentials) names "default" only when the engine was built; after a failed engine build it is empty.
+# Such a pod must not stay: it may hold the cluster-wide startup lock (EngineStartupLockPlugin) the other replicas
+# wait for. The startup probe gives the first start 10 minutes (a replica waits up to 5 minutes for the lock), then
+# readiness takes the pod out of the Service and liveness restarts it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: engine
+spec:
+  selector:
+    app.kubernetes.io/name: engine
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: engine
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: engine
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: engine
+    spec:
+      containers:
+        - name: engine
+          image: engine:dev
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/capitol?currentSchema=operaton
+            - name: DB_USER
+              value: operaton
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: operaton-db-password } }
+            - name: KEYCLOAK_URL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: KEYCLOAK_URL } }
+            - name: KEYCLOAK_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: capitol-secrets, key: engine-identity-client-secret } }
+            - name: OLLAMA_BASE_URL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: OLLAMA_BASE_URL } }
+            - name: LLM_TEXT_MODEL
+              valueFrom: { configMapKeyRef: { name: capitol-config, key: LLM_TEXT_MODEL } }
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "curl -fsS --max-time 4 http://localhost:8080/engine-rest/engine | grep -q '\"name\":\"default\"'"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "curl -fsS --max-time 4 http://localhost:8080/engine-rest/engine | grep -q '\"name\":\"default\"'"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "curl -fsS --max-time 4 http://localhost:8080/engine-rest/engine | grep -q '\"name\":\"default\"'"]
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            # WildFly's default heap (-Xmx768m) plus metaspace and threads.
+            requests: { cpu: 250m, memory: 768Mi }
+            limits: { memory: 1152Mi }
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: engine
+spec:
+  host: engine.apps-crc.testing
+  to:
+    kind: Service
+    name: engine
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
