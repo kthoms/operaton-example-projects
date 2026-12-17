@@ -1,0 +1,13 @@
+# Protected files: a change to one of these is asked about before it is made (guard) and before merge (ship, review-code).
+# One glob per line, the reason on the # line above it.
+
+# The binding definition of done for every example; a change alters the bar for all projects (AGENTS.md:5-6)
+docs/EXAMPLE_STANDARDS.md
+# The single source of truth for pinned versions, the version table (docs/EXAMPLE_STANDARDS.md:52-54, AGENTS.md:50)
+README.md
+# The CI quality gate that builds every example (docs/EXAMPLE_STANDARDS.md:140)
+.github/workflows/ci.yml
+# Pinned Maven Wrapper version of the root aggregator (README.md:18-19)
+.mvn/wrapper/maven-wrapper.properties
+# Pinned Gradle Wrapper version of the root aggregator (README.md:18-19)
+gradle/wrapper/gradle-wrapper.properties
