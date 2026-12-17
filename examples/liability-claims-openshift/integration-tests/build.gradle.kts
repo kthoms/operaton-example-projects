@@ -33,4 +33,14 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-tasks.test { useJUnitPlatform() }
+// ":" in the example's own build, ":examples:liability-claims-openshift" from the repository root.
+val example = project.parent!!.path.removeSuffix(":")
+
+tasks.test {
+    useJUnitPlatform()
+    // The ITs run the engine image built from what the engine module stages.
+    dependsOn("$example:engine:stageEngine")
+    inputs.dir(projectDir.parentFile.resolve("engine")).withPropertyName("engineImage")
+    systemProperty("example.root", projectDir.parentFile.absolutePath)
+    systemProperty("engine.artifacts", "engine/build/docker")
+}

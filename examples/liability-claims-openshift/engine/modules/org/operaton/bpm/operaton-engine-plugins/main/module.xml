@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Replaces the distribution's empty plugin module: the engine subsystem loads the plugin classes
+     configured in standalone.xml through this module. -->
+<module xmlns="urn:jboss:module:1.0" name="org.operaton.bpm.operaton-engine-plugins">
+
+  <dependencies>
+    <module name="org.operaton.bpm.extension.operaton-keycloak" export="true"/>
+    <module name="org.operaton.examples.liability-claims-openshift.engine-plugin" export="true"/>
+  </dependencies>
+</module>

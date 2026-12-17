@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CapitolAiLlmPlugin and EngineStartupLockPlugin (module engine-plugin of this example, staged by the build
+     as engine-plugin/). -->
+<module xmlns="urn:jboss:module:1.9" name="org.operaton.examples.liability-claims-openshift.engine-plugin">
+  <resources>
+    <resource-root path="liability-claims-openshift-engine-plugin.jar"/>
+  </resources>
+
+  <dependencies>
+    <module name="java.base"/>
+    <module name="java.logging"/>
+    <module name="java.sql"/>
+    <module name="org.operaton.bpm.operaton-engine"/>
+    <module name="io.github.kthoms.operaton.connector.ai-llm"/>
+  </dependencies>
+</module>

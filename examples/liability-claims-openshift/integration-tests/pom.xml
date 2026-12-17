@@ -33,6 +33,20 @@
   </dependencyManagement>
 
   <dependencies>
+    <!-- Built before the ITs: they run the engine image built from what that module stages (engine/target/docker). -->
+    <dependency>
+      <groupId>org.operaton.examples</groupId>
+      <artifactId>liability-claims-openshift-engine</artifactId>
+      <version>${project.version}</version>
+      <type>pom</type>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
@@ -85,6 +99,12 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <example.root>${project.basedir}/..</example.root>
+            <engine.artifacts>engine/target/docker</engine.artifacts>
+          </systemPropertyVariables>
+        </configuration>
       </plugin>
     </plugins>
   </build>

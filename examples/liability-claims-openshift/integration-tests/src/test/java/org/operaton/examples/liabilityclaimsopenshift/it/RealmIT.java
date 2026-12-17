@@ -1,15 +1,9 @@
 package org.operaton.examples.liabilityclaimsopenshift.it;
 
-import io.restassured.RestAssured;
 import io.restassured.path.json.JsonPath;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.Network;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.MountableFile;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -17,10 +11,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.time.Duration;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,53 +22,24 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Pins the contract of {@code keycloak/capitol-realm.json}: the users and groups of the shared names table,
  * the groups claim, the engine identity-service account and the staff-only admission of the Flowset clients.
  */
-@Testcontainers
 class RealmIT {
 
-    static final String REALM = "capitol";
+    static final String REALM = CapitolStack.REALM;
 
-    static final Network NET = Network.newNetwork();
+    static final CapitolStack STACK = new CapitolStack().withEngineReplicas(0);
 
-    @Container
-    @SuppressWarnings({"rawtypes", "resource"})
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
-        .withNetwork(NET).withNetworkAliases("postgres")
-        .withDatabaseName("keycloak").withUsername("keycloak").withPassword("keycloak");
+    @BeforeAll
+    static void startStack() {
+        STACK.start();
+    }
 
-    @Container
-    @SuppressWarnings({"rawtypes", "resource"})
-    static GenericContainer<?> keycloak = new GenericContainer<>("quay.io/keycloak/keycloak:26.6.3")
-        .withNetwork(NET).withNetworkAliases("keycloak")
-        .dependsOn(postgres)
-        .withCommand("start-dev", "--import-realm")
-        .withEnv("KC_DB", "postgres")
-        .withEnv("KC_DB_URL", "jdbc:postgresql://postgres:5432/keycloak")
-        .withEnv("KC_DB_USERNAME", "keycloak").withEnv("KC_DB_PASSWORD", "keycloak")
-        .withCopyFileToContainer(MountableFile.forHostPath(realmFile()), "/opt/keycloak/data/import/capitol-realm.json")
-        .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
-        .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin")
-        .withEnv("KC_HOSTNAME_STRICT", "false")
-        .withEnv("KC_HTTP_ENABLED", "true")
-        .withExposedPorts(8080)
-        .waitingFor(Wait.forHttp("/realms/" + REALM).forPort(8080)
-            .withStartupTimeout(Duration.ofMinutes(3)));
-
-    /** Resolves the realm file from a Maven module dir, the example root or the repository root (Gradle). */
-    static Path realmFile() {
-        Path cwd = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
-        for (Path candidate : List.of(
-            cwd.resolve("../keycloak/capitol-realm.json"),
-            cwd.resolve("keycloak/capitol-realm.json"),
-            cwd.resolve("examples/liability-claims-openshift/keycloak/capitol-realm.json"))) {
-            if (Files.exists(candidate)) {
-                return candidate.normalize();
-            }
-        }
-        throw new IllegalStateException("keycloak/capitol-realm.json not found from " + cwd);
+    @AfterAll
+    static void stopStack() {
+        STACK.close();
     }
 
     static String base() {
-        return "http://" + keycloak.getHost() + ":" + keycloak.getMappedPort(8080) + "/realms/" + REALM;
+        return STACK.keycloakUrl() + "/realms/" + REALM;
     }
 
     /** Password grant with scope openid; returns the token response. */
@@ -146,7 +107,22 @@ class RealmIT {
             .getString("access_token")).isNotBlank();
     }
 
-    static final String DENY_MESSAGE = "nur Mitarbeitenden der Capitol Versicherung AG";
+    @Test
+    void identityPluginPasswordGrantAdmitsStaffButNotPolicyholders() {
+        // The engine checks HTTP Basic credentials with this grant, so a policyholder is refused by /engine-rest.
+        assertThat(passwordGrant("operaton-identity-service", "operaton-identity-secret", "bheisterkamp", "capitol")
+            .getString("access_token")).isNotBlank();
+        assertThat(passwordGrant("operaton-identity-service", "operaton-identity-secret", "demo", "demo")
+            .getString("access_token")).isNotBlank();
+        given().formParam("grant_type", "password").formParam("scope", "openid")
+            .formParam("client_id", "operaton-identity-service").formParam("client_secret", "operaton-identity-secret")
+            .formParam("username", "pwagner").formParam("password", "capitol")
+            .when().post(base() + "/protocol/openid-connect/token")
+            .then().statusCode(org.hamcrest.Matchers.not(200))
+            .body(org.hamcrest.Matchers.containsString("Kein Zugang zur Prozess-Engine."));
+    }
+
+    static final String DENY_MESSAGE ="nur Mitarbeitenden der Capitol Versicherung AG";
 
     @Test
     void identityPluginEndpointsWorkWithServiceAccountToken() {

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ai-llm connector 0.2.0 with its runtime dependencies (staged by the build as ai-llm/, version-less names).
+     Jackson 2 is the server's 2.22.4 (the version Spin uses), so the server carries one Jackson 2;
+     jackson-module-scala of the FEEL engine is not visible here. -->
+<module xmlns="urn:jboss:module:1.9" name="io.github.kthoms.operaton.connector.ai-llm">
+  <resources>
+    <resource-root path="ai-llm-connector.jar"/>
+    <resource-root path="langchain4j-core.jar"/>
+    <resource-root path="langchain4j-open-ai.jar"/>
+    <resource-root path="langchain4j-anthropic.jar"/>
+    <resource-root path="langchain4j-http-client.jar"/>
+    <resource-root path="langchain4j-http-client-jdk.jar"/>
+    <resource-root path="langchain4j-reactive-streaming.jar"/>
+    <resource-root path="jtokkit.jar"/>
+    <resource-root path="mutiny-zero.jar"/>
+    <resource-root path="json-schema-validator.jar"/>
+    <resource-root path="itu.jar"/>
+  </resources>
+
+  <dependencies>
+    <module name="java.se"/>
+    <module name="org.slf4j"/>
+    <module name="com.fasterxml.jackson.core.jackson-databind:2.22.4"/>
+    <module name="org.operaton.bpm.operaton-engine"/>
+    <module name="org.operaton.connect.operaton-connect-core"/>
+  </dependencies>
+</module>

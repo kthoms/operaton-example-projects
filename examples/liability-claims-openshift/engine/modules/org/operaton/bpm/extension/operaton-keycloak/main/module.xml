@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Operaton Keycloak identity provider plugin (shaded "-all" jar, staged by the build as keycloak/). -->
+<module xmlns="urn:jboss:module:1.9" name="org.operaton.bpm.extension.operaton-keycloak">
+  <resources>
+    <resource-root path="operaton-keycloak-all.jar"/>
+  </resources>
+
+  <dependencies>
+    <!-- The JDK modules the shaded Spring web client and Apache HttpClient use (jdeps). -->
+    <module name="java.se"/>
+    <module name="jdk.jfr"/>
+    <module name="jdk.net"/>
+    <module name="jdk.unsupported"/>
+    <module name="org.slf4j"/>
+    <module name="org.operaton.bpm.operaton-engine"/>
+  </dependencies>
+</module>

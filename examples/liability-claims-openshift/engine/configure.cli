@@ -1,0 +1,53 @@
+# Configures standalone.xml at image build time (offline, embedded server). Values that differ per
+# environment stay WildFly expressions resolved from the container environment at start:
+# DB_URL, DB_USER, DB_PASSWORD, KEYCLOAK_URL. The ai-llm plugin reads OLLAMA_BASE_URL and LLM_TEXT_MODEL itself.
+embed-server --std-out=echo --server-config=standalone.xml
+
+batch
+
+# The engine's datasource on PostgreSQL (driver module org.postgresql.postgresql ships with the image);
+# DB_URL selects the schema, e.g. jdbc:postgresql://postgres:5432/capitol?currentSchema=operaton
+/subsystem=datasources/data-source=ProcessEngine:write-attribute(name=driver-name, value=postgresql)
+/subsystem=datasources/data-source=ProcessEngine:write-attribute(name=connection-url, value="${env.DB_URL}")
+/subsystem=datasources/data-source=ProcessEngine:write-attribute(name=user-name, value="${env.DB_USER}")
+/subsystem=datasources/data-source=ProcessEngine:write-attribute(name=password, value="${env.DB_PASSWORD}")
+# Connections that broke while PostgreSQL restarted are detected and replaced.
+/subsystem=datasources/data-source=ProcessEngine:write-attribute(name=validate-on-match, value=true)
+/subsystem=datasources/data-source=ProcessEngine:write-attribute(name=valid-connection-checker-class-name, value=org.jboss.jca.adapters.jdbc.extensions.postgres.PostgreSQLValidConnectionChecker)
+/subsystem=datasources/data-source=ProcessEngine:write-attribute(name=exception-sorter-class-name, value=org.jboss.jca.adapters.jdbc.extensions.postgres.PostgreSQLExceptionSorter)
+
+# The default engine as the distribution configures it (schema update, authorizations, full history),
+# plus the Keycloak identity provider, the ai-llm plugin and, last on purpose, the startup lock that lets
+# replicas on one database build their engines one after the other. The plugin list cannot be written in place.
+/subsystem=operaton-bpm-platform/process-engines=default:remove
+/subsystem=operaton-bpm-platform/process-engines=default:add( \
+    name=default, \
+    default=true, \
+    datasource=java:jboss/datasources/ProcessEngine, \
+    history-level=full, \
+    properties={ \
+        "jobExecutorAcquisitionName" => "default", \
+        "isAutoSchemaUpdate" => "true", \
+        "authorizationEnabled" => "true", \
+        "jobExecutorDeploymentAware" => "true", \
+        "historyCleanupBatchWindowStartTime" => "00:01" \
+    }, \
+    plugins=[ \
+        {"class" => "org.operaton.bpm.application.impl.event.ProcessApplicationEventListenerPlugin"}, \
+        {"class" => "org.operaton.spin.plugin.impl.SpinProcessEnginePlugin"}, \
+        {"class" => "org.operaton.connect.plugin.impl.ConnectProcessEnginePlugin"}, \
+        {"class" => "org.operaton.bpm.extension.keycloak.plugin.KeycloakIdentityProviderPlugin", "properties" => { \
+            "keycloakIssuerUrl" => "${env.KEYCLOAK_URL}/realms/capitol", \
+            "keycloakAdminUrl" => "${env.KEYCLOAK_URL}/admin/realms/capitol", \
+            "clientId" => "operaton-identity-service", \
+            "clientSecret" => "operaton-identity-secret", \
+            "useUsernameAsOperatonUserId" => "true", \
+            "useGroupPathAsOperatonGroupId" => "true", \
+            "administratorGroupName" => "operaton-admin" \
+        }}, \
+        {"class" => "org.operaton.examples.liabilityclaimsopenshift.engine.CapitolAiLlmPlugin"}, \
+        {"class" => "org.operaton.examples.liabilityclaimsopenshift.engine.EngineStartupLockPlugin"} \
+    ])
+
+run-batch
+stop-embedded-server
