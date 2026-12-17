@@ -78,7 +78,7 @@ CRITICAL_GLOBS=see .claude/critical-paths.txt
 SECOND_OPINION_CMD=
 COLLAB_MODE=auto
 REVIEWER_BUDGET=30
-MAX_REVIEWERS=5
+MAX_REVIEWERS=3
 # No tracker: GitHub issues are enabled but unused; plans start from a task described in words
 TRACKER=none
 ISSUE_CLOSE_KEYWORD=Closes
