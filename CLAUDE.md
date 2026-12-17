@@ -25,7 +25,7 @@ DOCS-ROOT              — `docs/`
 DETAILS-FILE           — `docs/claude-details.md`
 TODO-FILE              — none
 MODEL-TIERS            — haiku / sonnet / opus (cheapest / mid / strongest)
-HOOK-LIST              — none yet (installed later)
+HOOK-LIST              — .claude/hooks/protected-file-guard.sh, commit-check.sh, pending-question-reprint.sh, review-nudge.sh (warn-only until switched on), wired in .claude/settings.json
 PROTECTED-FILES        — `.claude/protected-files.txt`
 TENANT-KEY             — none (not detected)
 RECOMMENDATION-MODE    — on-request
@@ -51,6 +51,14 @@ then say something like:
 > ITs) and ran against real systems — PostgreSQL and every integrated external system started via
 > Testcontainers; never H2, never an in-process fake or mock standing in for the system the
 > example integrates."
+
+Verify your hooks are installed, wired and answering: from the repository's top folder, run
+`bash .claude/hooks/hooks-check.sh` (it checks the hooks pack's scripts in
+.claude/hooks/protected-file-guard.sh, commit-check.sh, pending-question-reprint.sh and
+review-nudge.sh, wired in .claude/settings.json; all warn-only until switched on). Add "Hooks:
+verified." to the read-back only when it exits 0.
+Anything else: say "Hooks: NOT verified" with its FAIL lines (or the missing script), and see
+`docs/claude-details.md#context-optimization-hooks` to reinstall from the download.
 
 If you catch yourself deferring, saying "pre-existing," or treating a bug as someone else's
 problem — stop and re-read these rules.
@@ -710,6 +718,10 @@ workflow and pinned-versions rules apply in full.
   `README.md` (root) and each example's `examples/<name>/README.md`.
 - **Documentation tree:** the repository's top-level docs folders and their naming:
   `docs/claude-details.md#documentation-structure`.
+- **Hooks:** .claude/hooks/protected-file-guard.sh, commit-check.sh, pending-question-reprint.sh
+  and review-nudge.sh (warn-only until switched on), wired in .claude/settings.json; what each
+  does, the session-start check and how to reinstall at
+  `docs/claude-details.md#context-optimization-hooks`.
 
 ### Detail pointers used throughout this file
 
