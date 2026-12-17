@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:operaton="http://operaton.org/schema/1.0/dmn"
+             id="Definitions_ClaimResponsibility"
+             name="Zuständigkeit Schadenfall"
+             namespace="http://www.operaton.org/examples/liability-claims-openshift">
+
+  <decision id="claim-responsibility" name="Zuständige Sachbearbeitung ermitteln"
+            operaton:historyTimeToLive="P30D">
+    <decisionTable id="DecisionTable_ClaimResponsibility" hitPolicy="UNIQUE">
+      <input id="Input_ClaimType" label="Schadenart" operaton:inputVariable="claimType">
+        <inputExpression id="InputExpression_ClaimType" typeRef="string">
+          <text>claimType</text>
+        </inputExpression>
+      </input>
+      <output id="Output_ResponsibleGroup" label="Zuständige Gruppe" name="responsibleGroup" typeRef="string"/>
+      <rule id="Rule_1">
+        <description>Sachschaden an fremden Sachen</description>
+        <inputEntry id="InputEntry_1"><text>"third_party_property"</text></inputEntry>
+        <outputEntry id="OutputEntry_1"><text>"sb-sachschaden"</text></outputEntry>
+      </rule>
+      <rule id="Rule_2">
+        <description>Schaden an Mietsachen</description>
+        <inputEntry id="InputEntry_2"><text>"rented_property"</text></inputEntry>
+        <outputEntry id="OutputEntry_2"><text>"sb-mietsache"</text></outputEntry>
+      </rule>
+      <rule id="Rule_3">
+        <description>Personenschaden</description>
+        <inputEntry id="InputEntry_3"><text>"personal_injury"</text></inputEntry>
+        <outputEntry id="OutputEntry_3"><text>"sb-personenschaden"</text></outputEntry>
+      </rule>
+      <rule id="Rule_4">
+        <description>Schlüsselverlust und reiner Vermögensschaden</description>
+        <inputEntry id="InputEntry_4"><text>"keys_financial_loss"</text></inputEntry>
+        <outputEntry id="OutputEntry_4"><text>"sb-schluessel-vermoegen"</text></outputEntry>
+      </rule>
+      <rule id="Rule_5">
+        <description>Sonstige Schäden und Gefälligkeitshandlungen</description>
+        <inputEntry id="InputEntry_5"><text>"other"</text></inputEntry>
+        <outputEntry id="OutputEntry_5"><text>"sb-sonstiges"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="DMNDiagram_ClaimResponsibility">
+      <dmndi:DMNShape id="DMNShape_ClaimResponsibility" dmnElementRef="claim-responsibility">
+        <dc:Bounds x="160" y="100" width="180" height="80"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

@@ -1,0 +1,669 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:operaton="http://operaton.org/schema/1.0/bpmn"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             id="Definitions_LiabilityClaim"
+             targetNamespace="http://www.operaton.org/examples/liability-claims-openshift"
+             exporter="operaton modeler"
+             exporterVersion="1.0">
+
+  <message id="Message_DocumentsUploaded" name="documents-uploaded"/>
+  <error id="Error_PolicyInactive" name="Police nicht aktiv" errorCode="POLICY_INACTIVE"/>
+
+  <process id="liability-claim" name="Privathaftpflicht-Schadenfall" isExecutable="true"
+           operaton:historyTimeToLive="P30D">
+    <startEvent id="StartEvent_ClaimReported" name="Schaden gemeldet">
+      <outgoing>Flow_Start_Lookup</outgoing>
+    </startEvent>
+
+    <serviceTask id="Task_LookupPolicy" name="Police prüfen" operaton:type="external" operaton:topic="policy-lookup">
+      <incoming>Flow_Start_Lookup</incoming>
+      <outgoing>Flow_Lookup_Classify</outgoing>
+    </serviceTask>
+
+    <boundaryEvent id="Boundary_PolicyInactive" name="Police nicht aktiv" attachedToRef="Task_LookupPolicy">
+      <outgoing>Flow_PolicyInactive</outgoing>
+      <errorEventDefinition errorRef="Error_PolicyInactive"/>
+    </boundaryEvent>
+
+    <serviceTask id="Task_ClassifyClaim" name="Schaden klassifizieren (KI)" operaton:asyncBefore="true">
+      <extensionElements>
+        <operaton:connector>
+          <operaton:connectorId>llm-extract</operaton:connectorId>
+          <operaton:inputOutput>
+            <operaton:inputParameter name="systemPrompt"><![CDATA[Du bist Sachbearbeiter der Capitol Versicherung AG und prüfst Schadenmeldungen zur Privathaftpflichtversicherung. Grundlage ist die folgende Zusammenfassung der Versicherungsbedingungen (Privathaftpflicht, vereinfacht und fiktiv).
+
+Versichert (gedeckt) sind:
+- Schäden, die der Versicherungsnehmer oder mitversicherte Personen Dritten an deren Sachen zufügen (Sachschäden an fremdem Eigentum).
+- Schäden, die Dritten an ihrer Gesundheit zugefügt werden (Personenschäden), einschließlich der Folgekosten.
+- Schäden an gemieteten Wohnräumen und gemieteten beweglichen Sachen im privaten Gebrauch (Mietsachschäden).
+- Verlust fremder Schlüssel (zum Beispiel Haus-, Wohnungs- oder Firmenschlüssel einer anderen Person) und die daraus folgenden Kosten, etwa für einen Schlosswechsel, bis zur Versicherungssumme der Police.
+- Schäden, die bei unentgeltlichen Gefälligkeitshandlungen entstehen (etwa Hilfe beim Umzug eines Nachbarn).
+
+Nicht versichert (ausgeschlossen) sind:
+- Schäden, die vorsätzlich herbeigeführt wurden.
+- Schäden am eigenen Eigentum des Versicherungsnehmers und an Sachen mitversicherter Personen.
+- Schäden durch den Gebrauch von Kraftfahrzeugen, Anhängern, Luftfahrzeugen und Wasserfahrzeugen mit Motor.
+- Schäden aus beruflicher, gewerblicher oder dienstlicher Tätigkeit.
+- Vertragsstrafen und Bußgelder.
+
+Aufgabe: Ordne die gemeldete Schadenart ein und beurteile die Deckung.
+Schadenart (claimType): third_party_property = Sachschaden an Sachen Dritter; rented_property = Schaden an gemieteten Sachen oder Räumen; personal_injury = Verletzung einer Person; keys_financial_loss = Schlüsselverlust oder reiner Vermögensschaden; other = alles andere, auch Gefälligkeitshandlungen.
+Deckung (coverage): guaranteed = eindeutig versichert; not_covered = eindeutig ausgeschlossen; maybe = unklar oder es fehlen Angaben. Entscheide im Zweifel mit maybe, nie mit not_covered.
+Begründung (reasoning): ein bis zwei kurze Sätze auf Deutsch.
+
+Antworte ausschließlich mit dem geforderten JSON, ohne weiteren Text.]]></operaton:inputParameter>
+            <operaton:inputParameter name="userPrompt"><![CDATA[Schadenbeschreibung: {{claimDescription}}
+Geforderter Betrag (EUR): {{statedAmount}}
+Schadendatum: {{incidentDate}}]]></operaton:inputParameter>
+            <operaton:inputParameter name="jsonSchema"><![CDATA[{"type":"object","required":["claimType","coverage","reasoning"],"additionalProperties":false,"properties":{"claimType":{"enum":["third_party_property","rented_property","personal_injury","keys_financial_loss","other"]},"coverage":{"enum":["guaranteed","maybe","not_covered"]},"reasoning":{"type":"string"}}}]]></operaton:inputParameter>
+            <operaton:outputParameter name="claimType">${result.claimType}</operaton:outputParameter>
+            <operaton:outputParameter name="coverage">${result.coverage}</operaton:outputParameter>
+            <operaton:outputParameter name="coverageReasoning">${result.reasoning}</operaton:outputParameter>
+          </operaton:inputOutput>
+        </operaton:connector>
+      </extensionElements>
+      <incoming>Flow_Lookup_Classify</incoming>
+      <outgoing>Flow_Classify_Coverage</outgoing>
+    </serviceTask>
+
+    <exclusiveGateway id="Gateway_Coverage" name="Deckung?" default="Flow_Covered">
+      <incoming>Flow_Classify_Coverage</incoming>
+      <outgoing>Flow_NotCovered</outgoing>
+      <outgoing>Flow_Covered</outgoing>
+    </exclusiveGateway>
+
+    <businessRuleTask id="Task_DetermineResponsibility" name="Zuständigkeit ermitteln" operaton:decisionRef="claim-responsibility" operaton:decisionRefBinding="latest" operaton:mapDecisionResult="singleEntry" operaton:resultVariable="responsibleGroup">
+      <incoming>Flow_Covered</incoming>
+      <outgoing>Flow_Responsibility_Photos</outgoing>
+    </businessRuleTask>
+
+    <serviceTask id="Task_CheckPhotos" name="Fotos prüfen" operaton:type="external" operaton:topic="photo-check">
+      <incoming>Flow_Responsibility_Photos</incoming>
+      <incoming>Flow_Uploaded_Photos</incoming>
+      <incoming>Flow_UploadedAfterReminder_Photos</incoming>
+      <outgoing>Flow_Photos_Review</outgoing>
+    </serviceTask>
+
+    <userTask id="Task_ReviewClaim" name="Schaden prüfen" operaton:candidateGroups="${responsibleGroup}">
+      <extensionElements>
+        <operaton:formData>
+          <operaton:formField id="claimNumber" label="Schadennummer" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="policyholderName" label="Versicherungsnehmer" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="incidentDate" label="Schadendatum" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="claimDescription" label="Schadenbeschreibung" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="statedAmountText" label="Geforderter Betrag" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="claimType" label="Schadenart (KI)" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="coverage" label="Deckung (KI)" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="coverageReasoning" label="Begründung der KI" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="photoCheck" label="Fotoprüfung (Hinweis)" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="photoCheckReason" label="Begründung der Fotoprüfung" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="departmentHeadAnswer" label="Antwort der Abteilungsleitung" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="approvalComment" label="Kommentar der Abteilungsleitung" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="reviewDecision" label="Entscheidung" type="enum">
+            <operaton:value id="settle" name="Schaden regulieren"/>
+            <operaton:value id="reject" name="Schaden ablehnen"/>
+            <operaton:value id="request-documents" name="Unterlagen anfordern"/>
+            <operaton:value id="ask-department-head" name="Rückfrage an die Abteilungsleitung"/>
+            <operaton:validation><operaton:constraint name="required"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="settledAmount" label="Regulierungsbetrag in EUR (ganze Euro, bei Regulierung)" type="long">
+          </operaton:formField>
+          <operaton:formField id="rejectionReason" label="Ablehnungsgrund (bei Ablehnung)" type="string">
+          </operaton:formField>
+          <operaton:formField id="documentRequestText" label="Angeforderte Unterlagen (bei Anforderung)" type="string">
+          </operaton:formField>
+          <operaton:formField id="questionText" label="Frage an die Abteilungsleitung (bei Rückfrage)" type="string">
+          </operaton:formField>
+        </operaton:formData>
+        <operaton:inputOutput>
+          <operaton:inputParameter name="statedAmountText">${statedAmount} EUR</operaton:inputParameter>
+        </operaton:inputOutput>
+      </extensionElements>
+      <incoming>Flow_Photos_Review</incoming>
+      <incoming>Flow_Answer_Review</incoming>
+      <incoming>Flow_SendBack</incoming>
+      <incoming>Flow_SecondTimeout_Review</incoming>
+      <outgoing>Flow_Review_Decision</outgoing>
+    </userTask>
+
+    <exclusiveGateway id="Gateway_Decision" name="Entscheidung?" default="Flow_AskDepartmentHead">
+      <incoming>Flow_Review_Decision</incoming>
+      <outgoing>Flow_AskDepartmentHead</outgoing>
+      <outgoing>Flow_Settle</outgoing>
+      <outgoing>Flow_Reject</outgoing>
+      <outgoing>Flow_RequestDocuments</outgoing>
+    </exclusiveGateway>
+
+    <userTask id="Task_AnswerQuestion" name="Rückfrage beantworten" operaton:candidateGroups="abteilungsleitung">
+      <extensionElements>
+        <operaton:formData>
+          <operaton:formField id="claimNumber" label="Schadennummer" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="questionText" label="Frage der Sachbearbeitung" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="departmentHeadAnswer" label="Antwort" type="string">
+            <operaton:validation><operaton:constraint name="required"/></operaton:validation>
+          </operaton:formField>
+        </operaton:formData>
+      </extensionElements>
+      <incoming>Flow_AskDepartmentHead</incoming>
+      <outgoing>Flow_Answer_Review</outgoing>
+    </userTask>
+
+    <exclusiveGateway id="Gateway_LargeClaim" name="Großschaden?" default="Flow_BelowThreshold">
+      <incoming>Flow_Settle</incoming>
+      <outgoing>Flow_LargeClaim</outgoing>
+      <outgoing>Flow_BelowThreshold</outgoing>
+    </exclusiveGateway>
+
+    <userTask id="Task_ApproveLargeClaim" name="Großschaden genehmigen" operaton:candidateGroups="abteilungsleitung">
+      <extensionElements>
+        <operaton:formData>
+          <operaton:formField id="claimNumber" label="Schadennummer" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="claimDescription" label="Schadenbeschreibung" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="settledAmountText" label="Vorgeschlagener Regulierungsbetrag" type="string">
+            <operaton:validation><operaton:constraint name="readonly"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="approvalDecision" label="Entscheidung" type="enum">
+            <operaton:value id="approve" name="Genehmigen"/>
+            <operaton:value id="send-back" name="Zurück an die Sachbearbeitung"/>
+            <operaton:validation><operaton:constraint name="required"/></operaton:validation>
+          </operaton:formField>
+          <operaton:formField id="approvalComment" label="Kommentar" type="string">
+          </operaton:formField>
+        </operaton:formData>
+        <operaton:inputOutput>
+          <operaton:inputParameter name="settledAmountText">${settledAmount} EUR</operaton:inputParameter>
+        </operaton:inputOutput>
+      </extensionElements>
+      <incoming>Flow_LargeClaim</incoming>
+      <outgoing>Flow_Approve_Gateway</outgoing>
+    </userTask>
+
+    <exclusiveGateway id="Gateway_Approval" name="Genehmigt?" default="Flow_SendBack">
+      <incoming>Flow_Approve_Gateway</incoming>
+      <outgoing>Flow_Approved</outgoing>
+      <outgoing>Flow_SendBack</outgoing>
+    </exclusiveGateway>
+
+    <serviceTask id="Task_InstructPayment" name="Zahlung veranlassen" operaton:type="external" operaton:topic="payment-instruct">
+      <incoming>Flow_BelowThreshold</incoming>
+      <incoming>Flow_Approved</incoming>
+      <outgoing>Flow_Payment_Settlement</outgoing>
+    </serviceTask>
+
+    <serviceTask id="Task_SendSettlementMail" name="Regulierungsmail senden" operaton:type="external" operaton:topic="mail-send">
+      <extensionElements>
+        <operaton:inputOutput>
+          <operaton:inputParameter name="mailTemplate">settlement</operaton:inputParameter>
+        </operaton:inputOutput>
+      </extensionElements>
+      <incoming>Flow_Payment_Settlement</incoming>
+      <outgoing>Flow_Settlement_End</outgoing>
+    </serviceTask>
+
+    <endEvent id="EndEvent_Settled" name="Schaden reguliert">
+      <incoming>Flow_Settlement_End</incoming>
+    </endEvent>
+
+    <serviceTask id="Task_SendRejectionMail" name="Ablehnungsmail senden" operaton:type="external" operaton:topic="mail-send">
+      <extensionElements>
+        <operaton:inputOutput>
+          <operaton:inputParameter name="mailTemplate">rejection</operaton:inputParameter>
+        </operaton:inputOutput>
+      </extensionElements>
+      <incoming>Flow_PolicyInactive</incoming>
+      <incoming>Flow_NotCovered</incoming>
+      <incoming>Flow_Reject</incoming>
+      <outgoing>Flow_Rejection_End</outgoing>
+    </serviceTask>
+
+    <endEvent id="EndEvent_Rejected" name="Schaden abgelehnt">
+      <incoming>Flow_Rejection_End</incoming>
+    </endEvent>
+
+    <serviceTask id="Task_SendDocumentRequest" name="Unterlagen anfordern" operaton:type="external" operaton:topic="mail-send">
+      <extensionElements>
+        <operaton:inputOutput>
+          <operaton:inputParameter name="mailTemplate">document-request</operaton:inputParameter>
+        </operaton:inputOutput>
+      </extensionElements>
+      <incoming>Flow_RequestDocuments</incoming>
+      <outgoing>Flow_DocumentRequest_Wait</outgoing>
+    </serviceTask>
+
+    <eventBasedGateway id="Gateway_WaitDocuments" name="Auf Unterlagen warten">
+      <incoming>Flow_DocumentRequest_Wait</incoming>
+      <outgoing>Flow_Wait_Uploaded</outgoing>
+      <outgoing>Flow_Wait_Timeout</outgoing>
+    </eventBasedGateway>
+
+    <intermediateCatchEvent id="Event_DocumentsUploaded" name="Unterlagen eingegangen">
+      <incoming>Flow_Wait_Uploaded</incoming>
+      <outgoing>Flow_Uploaded_Photos</outgoing>
+      <messageEventDefinition messageRef="Message_DocumentsUploaded"/>
+    </intermediateCatchEvent>
+
+    <intermediateCatchEvent id="Event_FirstTimeout" name="14 Tage ohne Unterlagen">
+      <incoming>Flow_Wait_Timeout</incoming>
+      <outgoing>Flow_Timeout_Reminder</outgoing>
+      <timerEventDefinition>
+        <timeDuration xsi:type="tFormalExpression">P14D</timeDuration>
+      </timerEventDefinition>
+    </intermediateCatchEvent>
+
+    <serviceTask id="Task_SendReminder" name="Erinnerung senden" operaton:type="external" operaton:topic="mail-send">
+      <extensionElements>
+        <operaton:inputOutput>
+          <operaton:inputParameter name="mailTemplate">reminder</operaton:inputParameter>
+        </operaton:inputOutput>
+      </extensionElements>
+      <incoming>Flow_Timeout_Reminder</incoming>
+      <outgoing>Flow_Reminder_Wait</outgoing>
+    </serviceTask>
+
+    <eventBasedGateway id="Gateway_WaitAfterReminder" name="Weiter auf Unterlagen warten">
+      <incoming>Flow_Reminder_Wait</incoming>
+      <outgoing>Flow_WaitAfterReminder_Uploaded</outgoing>
+      <outgoing>Flow_WaitAfterReminder_Timeout</outgoing>
+    </eventBasedGateway>
+
+    <intermediateCatchEvent id="Event_DocumentsUploadedAfterReminder" name="Unterlagen eingegangen">
+      <incoming>Flow_WaitAfterReminder_Uploaded</incoming>
+      <outgoing>Flow_UploadedAfterReminder_Photos</outgoing>
+      <messageEventDefinition messageRef="Message_DocumentsUploaded"/>
+    </intermediateCatchEvent>
+
+    <intermediateCatchEvent id="Event_SecondTimeout" name="Erneut 14 Tage ohne Unterlagen">
+      <incoming>Flow_WaitAfterReminder_Timeout</incoming>
+      <outgoing>Flow_SecondTimeout_Review</outgoing>
+      <timerEventDefinition>
+        <timeDuration xsi:type="tFormalExpression">P14D</timeDuration>
+      </timerEventDefinition>
+    </intermediateCatchEvent>
+
+    <sequenceFlow id="Flow_Start_Lookup" sourceRef="StartEvent_ClaimReported" targetRef="Task_LookupPolicy"/>
+    <sequenceFlow id="Flow_Lookup_Classify" sourceRef="Task_LookupPolicy" targetRef="Task_ClassifyClaim"/>
+    <sequenceFlow id="Flow_PolicyInactive" name="Police nicht aktiv" sourceRef="Boundary_PolicyInactive" targetRef="Task_SendRejectionMail">
+      <extensionElements>
+        <operaton:executionListener event="take" expression="${execution.setVariable('rejectionReason', 'Es besteht keine aktive Privathaftpflichtpolice.')}"/>
+      </extensionElements>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_Classify_Coverage" sourceRef="Task_ClassifyClaim" targetRef="Gateway_Coverage"/>
+    <sequenceFlow id="Flow_NotCovered" name="nicht gedeckt" sourceRef="Gateway_Coverage" targetRef="Task_SendRejectionMail">
+      <extensionElements>
+        <operaton:executionListener event="take" expression="${execution.setVariable('rejectionReason', coverageReasoning)}"/>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression">${coverage == 'not_covered'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_Covered" name="gedeckt oder unklar" sourceRef="Gateway_Coverage" targetRef="Task_DetermineResponsibility"/>
+    <sequenceFlow id="Flow_Responsibility_Photos" sourceRef="Task_DetermineResponsibility" targetRef="Task_CheckPhotos"/>
+    <sequenceFlow id="Flow_Photos_Review" sourceRef="Task_CheckPhotos" targetRef="Task_ReviewClaim"/>
+    <sequenceFlow id="Flow_Review_Decision" sourceRef="Task_ReviewClaim" targetRef="Gateway_Decision"/>
+    <sequenceFlow id="Flow_AskDepartmentHead" name="Rückfrage" sourceRef="Gateway_Decision" targetRef="Task_AnswerQuestion"/>
+    <sequenceFlow id="Flow_Answer_Review" sourceRef="Task_AnswerQuestion" targetRef="Task_ReviewClaim"/>
+    <sequenceFlow id="Flow_Settle" name="regulieren" sourceRef="Gateway_Decision" targetRef="Gateway_LargeClaim">
+      <conditionExpression xsi:type="tFormalExpression">${reviewDecision == 'settle'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_Reject" name="ablehnen" sourceRef="Gateway_Decision" targetRef="Task_SendRejectionMail">
+      <conditionExpression xsi:type="tFormalExpression">${reviewDecision == 'reject'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_RequestDocuments" name="Unterlagen anfordern" sourceRef="Gateway_Decision" targetRef="Task_SendDocumentRequest">
+      <conditionExpression xsi:type="tFormalExpression">${reviewDecision == 'request-documents'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_LargeClaim" name="ab 10.000 €" sourceRef="Gateway_LargeClaim" targetRef="Task_ApproveLargeClaim">
+      <conditionExpression xsi:type="tFormalExpression">${settledAmount &gt;= 10000}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_BelowThreshold" name="unter 10.000 €" sourceRef="Gateway_LargeClaim" targetRef="Task_InstructPayment"/>
+    <sequenceFlow id="Flow_Approve_Gateway" sourceRef="Task_ApproveLargeClaim" targetRef="Gateway_Approval"/>
+    <sequenceFlow id="Flow_Approved" name="genehmigt" sourceRef="Gateway_Approval" targetRef="Task_InstructPayment">
+      <conditionExpression xsi:type="tFormalExpression">${approvalDecision == 'approve'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_SendBack" name="zurück an Sachbearbeitung" sourceRef="Gateway_Approval" targetRef="Task_ReviewClaim"/>
+    <sequenceFlow id="Flow_Payment_Settlement" sourceRef="Task_InstructPayment" targetRef="Task_SendSettlementMail"/>
+    <sequenceFlow id="Flow_Settlement_End" sourceRef="Task_SendSettlementMail" targetRef="EndEvent_Settled"/>
+    <sequenceFlow id="Flow_Rejection_End" sourceRef="Task_SendRejectionMail" targetRef="EndEvent_Rejected"/>
+    <sequenceFlow id="Flow_DocumentRequest_Wait" sourceRef="Task_SendDocumentRequest" targetRef="Gateway_WaitDocuments"/>
+    <sequenceFlow id="Flow_Wait_Uploaded" sourceRef="Gateway_WaitDocuments" targetRef="Event_DocumentsUploaded"/>
+    <sequenceFlow id="Flow_Uploaded_Photos" sourceRef="Event_DocumentsUploaded" targetRef="Task_CheckPhotos"/>
+    <sequenceFlow id="Flow_Wait_Timeout" sourceRef="Gateway_WaitDocuments" targetRef="Event_FirstTimeout"/>
+    <sequenceFlow id="Flow_Timeout_Reminder" sourceRef="Event_FirstTimeout" targetRef="Task_SendReminder"/>
+    <sequenceFlow id="Flow_Reminder_Wait" sourceRef="Task_SendReminder" targetRef="Gateway_WaitAfterReminder"/>
+    <sequenceFlow id="Flow_WaitAfterReminder_Uploaded" sourceRef="Gateway_WaitAfterReminder" targetRef="Event_DocumentsUploadedAfterReminder"/>
+    <sequenceFlow id="Flow_UploadedAfterReminder_Photos" sourceRef="Event_DocumentsUploadedAfterReminder" targetRef="Task_CheckPhotos"/>
+    <sequenceFlow id="Flow_WaitAfterReminder_Timeout" sourceRef="Gateway_WaitAfterReminder" targetRef="Event_SecondTimeout"/>
+    <sequenceFlow id="Flow_SecondTimeout_Review" sourceRef="Event_SecondTimeout" targetRef="Task_ReviewClaim"/>
+  </process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_LiabilityClaim">
+    <bpmndi:BPMNPlane id="BPMNPlane_LiabilityClaim" bpmnElement="liability-claim">
+      <bpmndi:BPMNShape id="StartEvent_ClaimReported_di" bpmnElement="StartEvent_ClaimReported">
+        <dc:Bounds x="162" y="382" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="132" y="422" width="96" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_LookupPolicy_di" bpmnElement="Task_LookupPolicy">
+        <dc:Bounds x="235" y="360" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Boundary_PolicyInactive_di" bpmnElement="Boundary_PolicyInactive">
+        <dc:Bounds x="272" y="422" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="300" y="466" width="90" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ClassifyClaim_di" bpmnElement="Task_ClassifyClaim">
+        <dc:Bounds x="385" y="360" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Coverage_di" bpmnElement="Gateway_Coverage" isMarkerVisible="true">
+        <dc:Bounds x="545" y="375" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="520" y="350" width="100" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_DetermineResponsibility_di" bpmnElement="Task_DetermineResponsibility">
+        <dc:Bounds x="655" y="360" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CheckPhotos_di" bpmnElement="Task_CheckPhotos">
+        <dc:Bounds x="805" y="360" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ReviewClaim_di" bpmnElement="Task_ReviewClaim">
+        <dc:Bounds x="955" y="360" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Decision_di" bpmnElement="Gateway_Decision" isMarkerVisible="true">
+        <dc:Bounds x="1125" y="375" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1070" y="432" width="75" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AnswerQuestion_di" bpmnElement="Task_AnswerQuestion">
+        <dc:Bounds x="1095" y="220" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_LargeClaim_di" bpmnElement="Gateway_LargeClaim" isMarkerVisible="true">
+        <dc:Bounds x="1275" y="375" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1230" y="336" width="70" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ApproveLargeClaim_di" bpmnElement="Task_ApproveLargeClaim">
+        <dc:Bounds x="1245" y="220" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Approval_di" bpmnElement="Gateway_Approval" isMarkerVisible="true">
+        <dc:Bounds x="1435" y="235" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1478" y="238" width="80" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_InstructPayment_di" bpmnElement="Task_InstructPayment">
+        <dc:Bounds x="1405" y="360" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendSettlementMail_di" bpmnElement="Task_SendSettlementMail">
+        <dc:Bounds x="1565" y="360" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_Settled_di" bpmnElement="EndEvent_Settled">
+        <dc:Bounds x="1742" y="382" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1709" y="422" width="102" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendRejectionMail_di" bpmnElement="Task_SendRejectionMail">
+        <dc:Bounds x="1245" y="520" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_Rejected_di" bpmnElement="EndEvent_Rejected">
+        <dc:Bounds x="1442" y="542" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1409" y="582" width="102" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendDocumentRequest_di" bpmnElement="Task_SendDocumentRequest">
+        <dc:Bounds x="1095" y="520" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_WaitDocuments_di" bpmnElement="Gateway_WaitDocuments">
+        <dc:Bounds x="985" y="535" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="955" y="598" width="100" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_DocumentsUploaded_di" bpmnElement="Event_DocumentsUploaded">
+        <dc:Bounds x="842" y="542" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="800" y="584" width="120" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_FirstTimeout_di" bpmnElement="Event_FirstTimeout">
+        <dc:Bounds x="992" y="662" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1032" y="690" width="110" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendReminder_di" bpmnElement="Task_SendReminder">
+        <dc:Bounds x="805" y="640" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_WaitAfterReminder_di" bpmnElement="Gateway_WaitAfterReminder">
+        <dc:Bounds x="685" y="655" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="590" y="700" width="100" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_DocumentsUploadedAfterReminder_di" bpmnElement="Event_DocumentsUploadedAfterReminder">
+        <dc:Bounds x="692" y="542" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="640" y="584" width="120" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_SecondTimeout_di" bpmnElement="Event_SecondTimeout">
+        <dc:Bounds x="692" y="782" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="736" y="812" width="110" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_Start_Lookup_di" bpmnElement="Flow_Start_Lookup">
+        <di:waypoint x="198" y="400"/>
+        <di:waypoint x="235" y="400"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Lookup_Classify_di" bpmnElement="Flow_Lookup_Classify">
+        <di:waypoint x="345" y="400"/>
+        <di:waypoint x="385" y="400"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PolicyInactive_di" bpmnElement="Flow_PolicyInactive">
+        <di:waypoint x="290" y="458"/>
+        <di:waypoint x="290" y="920"/>
+        <di:waypoint x="1320" y="920"/>
+        <di:waypoint x="1320" y="600"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="300" y="926" width="100" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Classify_Coverage_di" bpmnElement="Flow_Classify_Coverage">
+        <di:waypoint x="495" y="400"/>
+        <di:waypoint x="545" y="400"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NotCovered_di" bpmnElement="Flow_NotCovered">
+        <di:waypoint x="570" y="425"/>
+        <di:waypoint x="570" y="880"/>
+        <di:waypoint x="1280" y="880"/>
+        <di:waypoint x="1280" y="600"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="580" y="860" width="80" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Covered_di" bpmnElement="Flow_Covered">
+        <di:waypoint x="595" y="400"/>
+        <di:waypoint x="655" y="400"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="600" y="366" width="55" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Responsibility_Photos_di" bpmnElement="Flow_Responsibility_Photos">
+        <di:waypoint x="765" y="400"/>
+        <di:waypoint x="805" y="400"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Photos_Review_di" bpmnElement="Flow_Photos_Review">
+        <di:waypoint x="915" y="400"/>
+        <di:waypoint x="955" y="400"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Review_Decision_di" bpmnElement="Flow_Review_Decision">
+        <di:waypoint x="1065" y="400"/>
+        <di:waypoint x="1125" y="400"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AskDepartmentHead_di" bpmnElement="Flow_AskDepartmentHead">
+        <di:waypoint x="1150" y="375"/>
+        <di:waypoint x="1150" y="300"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1156" y="335" width="60" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Answer_Review_di" bpmnElement="Flow_Answer_Review">
+        <di:waypoint x="1095" y="260"/>
+        <di:waypoint x="1040" y="260"/>
+        <di:waypoint x="1040" y="360"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Settle_di" bpmnElement="Flow_Settle">
+        <di:waypoint x="1175" y="400"/>
+        <di:waypoint x="1275" y="400"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1190" y="380" width="70" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Reject_di" bpmnElement="Flow_Reject">
+        <di:waypoint x="1150" y="425"/>
+        <di:waypoint x="1150" y="470"/>
+        <di:waypoint x="1300" y="470"/>
+        <di:waypoint x="1300" y="520"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1205" y="474" width="60" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RequestDocuments_di" bpmnElement="Flow_RequestDocuments">
+        <di:waypoint x="1150" y="425"/>
+        <di:waypoint x="1150" y="520"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1070" y="490" width="75" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_LargeClaim_di" bpmnElement="Flow_LargeClaim">
+        <di:waypoint x="1300" y="375"/>
+        <di:waypoint x="1300" y="300"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1306" y="335" width="70" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_BelowThreshold_di" bpmnElement="Flow_BelowThreshold">
+        <di:waypoint x="1325" y="400"/>
+        <di:waypoint x="1405" y="400"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1325" y="380" width="80" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Approve_Gateway_di" bpmnElement="Flow_Approve_Gateway">
+        <di:waypoint x="1355" y="260"/>
+        <di:waypoint x="1435" y="260"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Approved_di" bpmnElement="Flow_Approved">
+        <di:waypoint x="1460" y="285"/>
+        <di:waypoint x="1460" y="360"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1466" y="315" width="60" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_SendBack_di" bpmnElement="Flow_SendBack">
+        <di:waypoint x="1460" y="235"/>
+        <di:waypoint x="1460" y="150"/>
+        <di:waypoint x="980" y="150"/>
+        <di:waypoint x="980" y="360"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1100" y="130" width="130" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Payment_Settlement_di" bpmnElement="Flow_Payment_Settlement">
+        <di:waypoint x="1515" y="400"/>
+        <di:waypoint x="1565" y="400"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Settlement_End_di" bpmnElement="Flow_Settlement_End">
+        <di:waypoint x="1675" y="400"/>
+        <di:waypoint x="1742" y="400"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Rejection_End_di" bpmnElement="Flow_Rejection_End">
+        <di:waypoint x="1355" y="560"/>
+        <di:waypoint x="1442" y="560"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DocumentRequest_Wait_di" bpmnElement="Flow_DocumentRequest_Wait">
+        <di:waypoint x="1095" y="560"/>
+        <di:waypoint x="1035" y="560"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Wait_Uploaded_di" bpmnElement="Flow_Wait_Uploaded">
+        <di:waypoint x="985" y="560"/>
+        <di:waypoint x="878" y="560"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Uploaded_Photos_di" bpmnElement="Flow_Uploaded_Photos">
+        <di:waypoint x="860" y="542"/>
+        <di:waypoint x="860" y="440"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Wait_Timeout_di" bpmnElement="Flow_Wait_Timeout">
+        <di:waypoint x="1010" y="585"/>
+        <di:waypoint x="1010" y="662"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Timeout_Reminder_di" bpmnElement="Flow_Timeout_Reminder">
+        <di:waypoint x="992" y="680"/>
+        <di:waypoint x="915" y="680"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Reminder_Wait_di" bpmnElement="Flow_Reminder_Wait">
+        <di:waypoint x="805" y="680"/>
+        <di:waypoint x="735" y="680"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_WaitAfterReminder_Uploaded_di" bpmnElement="Flow_WaitAfterReminder_Uploaded">
+        <di:waypoint x="710" y="655"/>
+        <di:waypoint x="710" y="578"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_UploadedAfterReminder_Photos_di" bpmnElement="Flow_UploadedAfterReminder_Photos">
+        <di:waypoint x="710" y="542"/>
+        <di:waypoint x="710" y="500"/>
+        <di:waypoint x="830" y="500"/>
+        <di:waypoint x="830" y="440"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_WaitAfterReminder_Timeout_di" bpmnElement="Flow_WaitAfterReminder_Timeout">
+        <di:waypoint x="710" y="705"/>
+        <di:waypoint x="710" y="782"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_SecondTimeout_Review_di" bpmnElement="Flow_SecondTimeout_Review">
+        <di:waypoint x="728" y="800"/>
+        <di:waypoint x="1050" y="800"/>
+        <di:waypoint x="1050" y="440"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

@@ -5,3 +5,6 @@ project(":examples:operaton-flowset-sso").projectDir = file("examples/operaton-f
 
 include("examples:liability-claims-openshift:engine-plugin")
 project(":examples:liability-claims-openshift:engine-plugin").projectDir = file("examples/liability-claims-openshift/engine-plugin")
+
+include("examples:liability-claims-openshift:process-application")
+project(":examples:liability-claims-openshift:process-application").projectDir = file("examples/liability-claims-openshift/process-application")

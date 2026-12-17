@@ -19,6 +19,7 @@
 
   <modules>
     <module>engine-plugin</module>
+    <module>process-application</module>
   </modules>
 
   <properties>
