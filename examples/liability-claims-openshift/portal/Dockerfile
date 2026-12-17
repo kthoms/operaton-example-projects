@@ -8,7 +8,7 @@
 # DB_PASSWORD, KEYCLOAK_URL (e.g. http://keycloak:8080; the issuer is KEYCLOAK_URL/realms/capitol and must be
 # reachable by the browsers too), ENGINE_REST_URL, ENGINE_USER, ENGINE_PASSWORD, PORTAL_INTERNAL_TOKEN,
 # PORTAL_BASE_URL (the URL policyholders use), PORTAL_CLIENT_SECRET.
-FROM eclipse-temurin:21-jre
+FROM docker.io/library/eclipse-temurin:21-jre
 
 ARG ARTIFACTS
 

@@ -11,14 +11,26 @@
 #                          is passed to crc and never stored by this script.
 #
 # Needs: crc (OpenShift Local), JDK 21 (the Maven wrapper builds the artifacts), Ollama on this Mac (on localhost, as
-# installed) with the models of openshift/base/config.yaml, and the volume /Volumes/SSD990 (the CRC VM and the
-# models live there, never on the internal disk).
+# installed) with the models of openshift/base/config.yaml.
+#
+# Optional, to keep the large data off the internal disk (environment, or an untracked .deploy.env next to this
+# script, see .deploy.env.example; the environment wins):
+#   CRC_DATA_DIR        the CRC VM lives there: ~/.crc is linked to it; stops if its volume is not mounted
+#   OLLAMA_MODELS_DIR   stops unless Ollama keeps its models there
+# Without them nothing is relocated and the models' location is not checked.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-SSD=/Volumes/SSD990
-CRC_DATA="$SSD/data/crc"
+crc_data_dir="${CRC_DATA_DIR:-}"
+ollama_models_dir="${OLLAMA_MODELS_DIR:-}"
+if [[ -f .deploy.env ]]; then
+  # shellcheck source=/dev/null
+  source ./.deploy.env
+fi
+CRC_DATA_DIR="${crc_data_dir:-${CRC_DATA_DIR:-}}"
+OLLAMA_MODELS_DIR="${ollama_models_dir:-${OLLAMA_MODELS_DIR:-}}"
+
 PROJECT=capitol
 BUILT_IMAGES=(engine portal worker-java worker-bash)
 DEPLOYMENTS=(keycloak engine flowset-control flowset-tasklist portal worker-java worker-bash mailpit)
@@ -34,7 +46,7 @@ while (($# > 0)); do
       shift
       ;;
     -h | --help)
-      sed -n '2,15p' "$0"
+      sed -n '2,21p' "$0"
       exit 0
       ;;
     *)
@@ -52,6 +64,19 @@ die() {
 step() { printf '\n==> %s\n' "$*"; }
 warn() { echo "WARNING: $*" >&2; }
 
+# Stops unless the volume holding DIR is there: below /Volumes/<name> that volume must be mounted (an unmounted
+# volume's path would land on the internal disk), elsewhere the parent directory must exist. Never falls back.
+require_volume() { # require_volume VARIABLE DIR
+  local dir="$2" volume
+  [[ "$dir" == /* ]] || die "$1 must be an absolute path: $dir"
+  if [[ "$dir" == /Volumes/*/* ]]; then
+    volume="/Volumes/$(cut -d/ -f3 <<<"$dir")"
+    mount | grep -F " on $volume " >/dev/null || die "$1 is $dir, but $volume is not mounted; mount it first."
+  else
+    [[ -d "$(dirname "$dir")" ]] || die "$1 is $dir, but $(dirname "$dir") does not exist."
+  fi
+}
+
 # --- Prerequisites ---------------------------------------------------------------------------------------------
 
 step "Checking prerequisites"
@@ -59,15 +84,19 @@ step "Checking prerequisites"
 command -v crc >/dev/null || die "crc not found: install OpenShift Local (https://developers.redhat.com/products/openshift-local)."
 command -v jq >/dev/null || die "jq not found."
 
-mount | grep -F " on $SSD " >/dev/null || die "$SSD is not mounted. The CRC VM and the Ollama models live there; mount it first."
-if [[ -L "$HOME/.crc" ]]; then
-  [[ "$(readlink "$HOME/.crc")" == "$CRC_DATA" ]] || die "$HOME/.crc points to $(readlink "$HOME/.crc"), expected $CRC_DATA."
-elif [[ -e "$HOME/.crc" ]]; then
-  die "$HOME/.crc is a directory on the internal disk; move it to $CRC_DATA and link it: ln -s $CRC_DATA $HOME/.crc"
-else
-  mkdir -p "$CRC_DATA"
-  ln -s "$CRC_DATA" "$HOME/.crc"
-  echo "Linked $HOME/.crc -> $CRC_DATA"
+if [[ -n "$CRC_DATA_DIR" ]]; then
+  require_volume CRC_DATA_DIR "$CRC_DATA_DIR"
+  if [[ -L "$HOME/.crc" ]]; then
+    [[ "$(readlink "$HOME/.crc")" == "$CRC_DATA_DIR" ]] ||
+      die "$HOME/.crc points to $(readlink "$HOME/.crc"), expected CRC_DATA_DIR $CRC_DATA_DIR."
+  elif [[ -e "$HOME/.crc" ]]; then
+    die "$HOME/.crc is a directory, not a link to CRC_DATA_DIR; move it there and link it:" \
+      "ln -s $CRC_DATA_DIR $HOME/.crc"
+  else
+    mkdir -p "$CRC_DATA_DIR"
+    ln -s "$CRC_DATA_DIR" "$HOME/.crc"
+    echo "Linked $HOME/.crc -> $CRC_DATA_DIR"
+  fi
 fi
 
 if command -v colima >/dev/null && colima status >/dev/null 2>&1; then
@@ -80,10 +109,16 @@ fi
 command -v ollama >/dev/null || die "ollama not found: install Ollama (https://ollama.com/download)."
 curl -fsS --max-time 5 http://127.0.0.1:11434/api/tags >/dev/null 2>&1 ||
   die "Ollama does not answer on 127.0.0.1:11434: start the Ollama app."
-models_dir="$(launchctl getenv OLLAMA_MODELS 2>/dev/null || true)"
-models_dir="${models_dir:-$HOME/.ollama/models}"
-[[ "$(cd "$models_dir" 2>/dev/null && pwd -P)" == "$SSD"/* ]] ||
-  die "Ollama keeps its models in $models_dir, not on $SSD. Point it to $SSD/data/ollama-models (launchctl setenv OLLAMA_MODELS ..., restart the app)."
+if [[ -n "$OLLAMA_MODELS_DIR" ]]; then
+  require_volume OLLAMA_MODELS_DIR "$OLLAMA_MODELS_DIR"
+  models_dir="$(launchctl getenv OLLAMA_MODELS 2>/dev/null || true)"
+  models_dir="${models_dir:-$HOME/.ollama/models}"
+  wanted="$(cd "$OLLAMA_MODELS_DIR" 2>/dev/null && pwd -P)" ||
+    die "OLLAMA_MODELS_DIR $OLLAMA_MODELS_DIR does not exist."
+  [[ "$(cd "$models_dir" 2>/dev/null && pwd -P)" == "$wanted" ]] ||
+    die "Ollama keeps its models in $models_dir, not in OLLAMA_MODELS_DIR $OLLAMA_MODELS_DIR." \
+      "Point it there (launchctl setenv OLLAMA_MODELS ..., restart the app)."
+fi
 pulled="$(ollama list | awk 'NR > 1 { print $1 }')"
 while read -r model; do
   grep -xF "$model" <<<"$pulled" >/dev/null || die "Ollama model $model is missing: ollama pull $model"
@@ -179,7 +214,7 @@ them in the browser once per host.
 
   Portal (policyholders)       https://portal.apps-crc.testing
   Flowset Tasklist (staff)     https://tasklist.apps-crc.testing
-  Flowset Control (staff)      https://control.apps-crc.testing
+  Flowset Control (admin)      https://control.apps-crc.testing
   Mailpit (all mails)          https://mailpit.apps-crc.testing
   Keycloak (admin / admin)     https://keycloak.apps-crc.testing
   Engine REST API              https://engine.apps-crc.testing/engine-rest

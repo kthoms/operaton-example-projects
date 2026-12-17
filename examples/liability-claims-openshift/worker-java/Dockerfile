@@ -7,7 +7,7 @@
 #
 # Runtime environment: ENGINE_REST_URL, ENGINE_USER, ENGINE_PASSWORD, PORTAL_INTERNAL_URL, PORTAL_INTERNAL_TOKEN,
 # SMTP_HOST, SMTP_PORT (plain SMTP without authentication), MAIL_FROM (optional).
-FROM eclipse-temurin:21-jre
+FROM docker.io/library/eclipse-temurin:21-jre
 
 ARG ARTIFACTS
 

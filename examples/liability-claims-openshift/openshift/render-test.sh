@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Renders the overlays "demo" and "lean" and checks what the deployment depends on: the replicas of the doubled
 # platform apps, pinned images, the Routes, resource limits on every container, and the structure of every resource
-# (kubeconform; the OpenShift kinds are checked where a schema is published, otherwise skipped).
+# (kubeconform; the OpenShift kinds are checked where a schema is published, otherwise skipped). Also checks that the
+# base images of the four Dockerfiles built in the cluster are fully qualified: OpenShift's buildah enforces short
+# names and refuses "FROM alpine:3.22".
 #
 # Renders with "oc kustomize" when oc is installed, otherwise with the pinned kustomize image; YAML is turned into
 # JSON with the pinned yq image and checked with jq. Needs Docker unless oc is installed (kubeconform and yq always
@@ -112,6 +114,21 @@ check_structure() {
   fi
 }
 
+# FROM lines (also those of later stages) must name a registry: docker.io/library/alpine, not alpine.
+check_base_images() {
+  local dockerfile reference
+  for image in $BUILT_IMAGES; do
+    dockerfile="$example_root/$image/Dockerfile"
+    [[ -f "$dockerfile" ]] || { fail "$image/Dockerfile is missing"; continue; }
+    while read -r reference; do
+      [[ "$reference" =~ ^[a-z0-9.-]+\.[a-z]+(:[0-9]+)?/[a-z0-9._/-]+(:[A-Za-z0-9._-]+|@sha256:[0-9a-f]{64})$ ]] ||
+        fail "$image/Dockerfile: base image $reference is not a fully qualified, tagged reference"
+    done < <(awk 'toupper($1) == "FROM" { for (i = 2; i <= NF; i++) if ($i !~ /^--/) { print $i; break } }' "$dockerfile")
+  done
+}
+
+check_base_images
+
 for overlay in demo lean; do
   if ! manifests="$(render "$overlay")"; then
     fail "$overlay: kustomize build failed"
@@ -133,4 +150,4 @@ if ((failures > 0)); then
   echo "render-test: $failures failure(s)" >&2
   exit 1
 fi
-echo "render-test: OK (demo 2/2/2/2, lean 2/1/2/1; images pinned; routes; resources; structure)"
+echo "render-test: OK (demo 2/2/2/2, lean 2/1/2/1; images pinned; base images qualified; routes; resources; structure)"

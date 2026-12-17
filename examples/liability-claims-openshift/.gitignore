@@ -1,3 +1,5 @@
 .gradle/
 target/
 build/
+# Local settings of deploy.sh (see .deploy.env.example)
+.deploy.env
