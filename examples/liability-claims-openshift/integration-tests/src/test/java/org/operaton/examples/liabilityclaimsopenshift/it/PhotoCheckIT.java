@@ -15,8 +15,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -162,15 +160,7 @@ class PhotoCheckIT {
                                             byte[] storedImage) throws Exception {
         PortalBrowser browser = new PortalBrowser(STACK);
         assertThat(browser.login(STACK.portalUrl(), "pwagner", "capitol").status()).isEqualTo(200);
-        PortalBrowser.Page form = browser.get(STACK.portalUrl() + "/claims/new");
-        PortalBrowser.Page claim = browser.postMultipart(STACK.portalUrl() + "/claims",
-            Map.of("_csrf", PortalBrowser.csrf(form), "policyNumber", "PHV-100001", "incidentDate", "2026-12-01",
-                "claimDescription", description, "statedAmount", "1500"),
-            files, types);
-        assertThat(claim.status()).isEqualTo(200);
-        Matcher number = Pattern.compile("/claims/(CLM-\\d{4}-\\d{6})").matcher(claim.url());
-        assertThat(number.find()).as(claim.url()).isTrue();
-        String claimNumber = number.group(1);
+        String claimNumber = ClaimSupport.report(STACK, browser, "PHV-100001", description, files, types);
 
         if (storedImage != null) {
             insertDocument(claimNumber, "foto.jpg", "image/jpeg", storedImage);

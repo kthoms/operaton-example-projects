@@ -9,8 +9,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,17 +53,7 @@ class PortalIT {
 
     /** The same on any stack with a portal. */
     static String report(CapitolStack stack, PortalBrowser browser, String policyNumber) throws Exception {
-        PortalBrowser.Page form = browser.get(stack.portalUrl() + "/claims/new");
-        assertThat(form.status()).isEqualTo(200);
-        PortalBrowser.Page claim = browser.postMultipart(stack.portalUrl() + "/claims",
-            Map.of("_csrf", PortalBrowser.csrf(form), "policyNumber", policyNumber, "incidentDate", "2026-12-01",
-                "claimDescription", "Mein Hund hat beim Spaziergang ein Fahrrad beschädigt.", "statedAmount", "1500"),
-            Map.of("foto.png", PNG), Map.of("foto.png", "image/png"));
-        assertThat(claim.status()).isEqualTo(200);
-        Matcher number = Pattern.compile("/claims/(CLM-\\d{4}-\\d{6})").matcher(claim.url());
-        assertThat(number.find()).as(claim.url()).isTrue();
-        assertThat(claim.body()).contains("Ihre Schadenmeldung wurde übermittelt");
-        return number.group(1);
+        return ClaimSupport.report(stack, browser, policyNumber, Map.of("foto.png", PNG), Map.of("foto.png", "image/png"));
     }
 
     static String instanceId(String claimNumber) {
