@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -36,14 +37,20 @@ import java.util.Set;
 /**
  * Two filter chains. {@code /internal/**}: stateless, only with the shared token, no session and no CSRF (a
  * machine API; nothing a browser holds can authenticate it). Everything else: OIDC login against Keycloak,
- * CSRF on, and only the group {@code versicherungsnehmer} (the {@code groups} claim) may use the portal; the health
- * endpoint (status only, for the probes) is open.
+ * CSRF on, and only the group {@code versicherungsnehmer} (the {@code groups} claim) may use the portal; staff (the
+ * case handler groups, {@code abteilungsleitung}, {@code operaton-admin}) may read a claim page and download its
+ * documents, the link in their task forms, but neither report, upload nor list claims. The health endpoint (status
+ * only, for the probes) is open.
  */
 @Configuration
 class SecurityConfig {
 
     static final String TOKEN_HEADER = "X-Internal-Token";
     static final String POLICYHOLDER_GROUP = "versicherungsnehmer";
+    /** The role of every staff group: read-only access to claims. */
+    static final String STAFF_ROLE = "staff";
+    static final String CASE_HANDLER_GROUP_PREFIX = "sb-";
+    static final Set<String> OTHER_STAFF_GROUPS = Set.of("abteilungsleitung", "operaton-admin");
 
     @Bean
     @Order(1)
@@ -65,6 +72,9 @@ class SecurityConfig {
         return http
             .authorizeHttpRequests(requests -> requests
                 .requestMatchers("/error", "/portal.css", "/actuator/health", "/actuator/health/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/claims/new").hasRole(POLICYHOLDER_GROUP)
+                .requestMatchers(HttpMethod.GET, "/claims/*", "/claims/*/documents/*")
+                    .hasAnyRole(POLICYHOLDER_GROUP, STAFF_ROLE)
                 .anyRequest().hasRole(POLICYHOLDER_GROUP))
             // The only login is Keycloak: straight to it instead of a page offering one link.
             .oauth2Login(login -> login.loginPage("/oauth2/authorization/keycloak"))
@@ -72,7 +82,10 @@ class SecurityConfig {
             .build();
     }
 
-    /** Keycloak groups (claim {@code groups}) become roles: {@code versicherungsnehmer} is {@code ROLE_versicherungsnehmer}. */
+    /**
+     * Keycloak groups (claim {@code groups}) become roles: {@code versicherungsnehmer} is {@code ROLE_versicherungsnehmer};
+     * a staff group also gives {@code ROLE_staff}.
+     */
     @Bean
     GrantedAuthoritiesMapper groupsAsRoles() {
         return authorities -> {
@@ -85,6 +98,9 @@ class SecurityConfig {
                     }
                     for (String group : groups == null ? List.<String>of() : groups) {
                         mapped.add(new SimpleGrantedAuthority("ROLE_" + group));
+                        if (group.startsWith(CASE_HANDLER_GROUP_PREFIX) || OTHER_STAFF_GROUPS.contains(group)) {
+                            mapped.add(new SimpleGrantedAuthority("ROLE_" + STAFF_ROLE));
+                        }
                     }
                 }
             }

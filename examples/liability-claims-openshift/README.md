@@ -158,7 +158,7 @@ Local's own; accept them once per host in the browser.
 
 | What | URL | Login |
 |---|---|---|
-| Portal (policyholders) | https://portal.apps-crc.testing | `pwagner`, `mkoenig`, `sbecker` / `capitol` |
+| Portal (policyholders; staff read claims) | https://portal.apps-crc.testing | `pwagner`, `mkoenig`, `sbecker` / `capitol`; staff read-only |
 | Flowset Tasklist (staff) | https://tasklist.apps-crc.testing | staff users / `capitol`, `demo` / `demo` |
 | Flowset Control (staff) | https://control.apps-crc.testing | staff users / `capitol`, `demo` / `demo` |
 | Mailpit (every mail) | https://mailpit.apps-crc.testing | none |
@@ -209,7 +209,8 @@ cluster is walked through once and the text below adjusted to what is seen.*
    photo. The claim page shows the **Bearbeitungsstand**. The engine classifies the claim (the first call loads
    the model, which takes a while) as `third_party_property`, covered. Log in to Flowset Tasklist as
    `bheisterkamp` / `capitol`, open the task **Schaden prüfen**, read the KI classification and the photo check
-   (advice only), set **Entscheidung** to **Schaden regulieren** and **Regulierungsbetrag** to `850`. Mailpit shows the
+   (advice only), open **Unterlagen im Kundenportal** (the portal shows staff the claim read-only and offers the
+   photo as a download), set **Entscheidung** to **Schaden regulieren** and **Regulierungsbetrag** to `850`. Mailpit shows the
    **Regulierung** mail to `pwagner@example.org`; Flowset Control shows the instance at `EndEvent_Settled`.
 2. **An uncovered claim.** As `mkoenig` (policy `PHV-100002`) report *Ich war wütend auf meinen Nachbarn und habe
    absichtlich mit einem Stein seine Fensterscheibe eingeworfen.* No case handler sees it: the classification says
@@ -250,7 +251,9 @@ shortened scenario 1: it inserts the claim into the portal database, starts the 
   deployment (and fails the deployment if a grant cannot be saved). Task visibility of the case handlers comes
   from `candidateGroups`; there is no blanket task permission.
 - **Portal**: [portal](portal) is the Spring Boot app with the policyholder UI, the internal API for the workers
-  (`X-Internal-Token`) and the engine client. Policies, claims, documents and payments live in schema `portal`;
+  (`X-Internal-Token`) and the engine client. Staff open the claim link of their task forms there read-only and
+  download the documents; reporting and uploading stay with the policyholders
+  ([SecurityConfig](portal/src/main/java/org/operaton/examples/liabilityclaimsopenshift/portal/SecurityConfig.java)). Policies, claims, documents and payments live in schema `portal`;
   documents never become process variables (ADR-010).
 - **Workers**: [worker-java](worker-java) handles `policy-lookup`, `mail-send` and `payment-instruct`;
   [worker-bash](worker-bash) handles `photo-check` with `operaton-etc.sh` (sha256-pinned) and the Ollama vision
@@ -288,7 +291,8 @@ The default ITs prove, against real PostgreSQL, Keycloak with the realm import, 
 from `engine/Dockerfile`, the portal and both real workers: every process path (settled below the threshold,
 not covered, large claim with the department head's approval, document request and upload, inactive policy,
 settle-without-amount guard), the authorization boundaries (policyholder refused, case handler of another claim
-type sees nothing, `portal-service` cannot complete a task, positive controls for each), idempotent payments,
+type sees nothing, `portal-service` cannot complete a task, staff read claims and download documents in the portal
+but cannot report or upload, positive controls for each), idempotent payments,
 retries ending in incidents, and the Keycloak realm. The classification step needs a model, so the default build
 starts each claim after it (process instance modification at `Gateway_Coverage`), and a classification failure is
 pinned to end in an incident.

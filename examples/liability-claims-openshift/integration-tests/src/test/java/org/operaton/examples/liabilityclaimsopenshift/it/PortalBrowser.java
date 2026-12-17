@@ -30,6 +30,10 @@ final class PortalBrowser {
     record Page(int status, String url, String body) {
     }
 
+    /** A response read as bytes (a document download). */
+    record Download(int status, String contentType, String contentDisposition, byte[] body) {
+    }
+
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
         .followRedirects(HttpClient.Redirect.NEVER).build();
     private final Map<String, String> cookies = new LinkedHashMap<>();
@@ -61,6 +65,13 @@ final class PortalBrowser {
         return send(HttpRequest.newBuilder().GET(), URI.create(url));
     }
 
+    Download download(String url) throws Exception {
+        HttpResponse<byte[]> response = exchange(HttpRequest.newBuilder().GET(), URI.create(url),
+            HttpResponse.BodyHandlers.ofByteArray()).response();
+        return new Download(response.statusCode(), response.headers().firstValue("Content-Type").orElse(null),
+            response.headers().firstValue("Content-Disposition").orElse(null), response.body());
+    }
+
     Page post(String url, String contentType, byte[] body) throws Exception {
         return send(HttpRequest.newBuilder().header("Content-Type", contentType)
             .POST(HttpRequest.BodyPublishers.ofByteArray(body)), URI.create(url));
@@ -74,7 +85,17 @@ final class PortalBrowser {
 
     /** Sends the request and follows redirects. */
     private Page send(HttpRequest.Builder request, URI url) throws Exception {
-        HttpResponse<String> response = null;
+        Exchange<String> exchange = exchange(request, url, HttpResponse.BodyHandlers.ofString());
+        return new Page(exchange.response().statusCode(), exchange.url().toString(), exchange.response().body());
+    }
+
+    /** The last response and the URL that answered it. */
+    private record Exchange<T>(HttpResponse<T> response, URI url) {
+    }
+
+    private <T> Exchange<T> exchange(HttpRequest.Builder request, URI url, HttpResponse.BodyHandler<T> body)
+        throws Exception {
+        HttpResponse<T> response;
         URI current = url;
         for (int hops = 0; hops < 15; hops++) {
             HttpRequest.Builder next = hops == 0 ? request : HttpRequest.newBuilder().GET();
@@ -91,10 +112,10 @@ final class PortalBrowser {
             if (!cookies.isEmpty()) {
                 next.header("Cookie", String.join("; ", cookies.entrySet().stream().map(c -> c.getKey() + "=" + c.getValue()).toList()));
             }
-            response = http.send(next.build(), HttpResponse.BodyHandlers.ofString());
+            response = http.send(next.build(), body);
             response.headers().allValues("Set-Cookie").forEach(this::remember);
             if (response.statusCode() / 100 != 3) {
-                return new Page(response.statusCode(), current.toString(), response.body());
+                return new Exchange<>(response, current);
             }
             current = current.resolve(response.headers().firstValue("Location").orElseThrow());
         }
@@ -114,7 +135,12 @@ final class PortalBrowser {
 
     /** Opens the portal and logs in through Keycloak's form; returns the page the portal shows afterwards. */
     Page login(String portalUrl, String user, String password) throws Exception {
-        Page form = get(portalUrl + "/claims");
+        return loginAt(portalUrl + "/claims", user, password);
+    }
+
+    /** Opens {@code pageUrl} (e.g. a link from a task form or a mail) and logs in; returns the page shown afterwards. */
+    Page loginAt(String pageUrl, String user, String password) throws Exception {
+        Page form = get(pageUrl);
         assertThat(form.status()).as("Keycloak login form").isEqualTo(200);
         Matcher action = Pattern.compile("action=\"([^\"]+)\"").matcher(form.body());
         assertThat(action.find()).as("login form in %s", form.body()).isTrue();

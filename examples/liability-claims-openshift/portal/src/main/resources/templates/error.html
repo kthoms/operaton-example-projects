@@ -7,11 +7,14 @@
   <h1 th:switch="${status}">
     <span th:case="403">Kein Zugriff</span>
     <span th:case="404">Nicht gefunden</span>
+    <span th:case="413">Dateien zu groß</span>
     <span th:case="*">Fehler</span>
   </h1>
-  <p th:if="${status == 403}">Dieses Portal steht nur Versicherungsnehmern der Capitol Versicherung AG zur Verfügung.</p>
+  <p th:if="${status == 403}">Dieser Bereich steht nur Versicherungsnehmern der Capitol Versicherung AG zur Verfügung.</p>
   <p th:if="${status == 404}">Diese Seite oder dieser Schaden existiert nicht.</p>
-  <p th:if="${message != null and status != 403 and status != 404}" th:text="${message}"></p>
+  <!--/* 413: the request exceeded the hard multipart limit of the container before any controller saw it. */-->
+  <p th:if="${status == 413}">Die hochgeladenen Dateien sind zu groß. Pro Datei sind höchstens 10 MB erlaubt.</p>
+  <p th:if="${message != null and status != 403 and status != 404 and status != 413}" th:text="${message}"></p>
   <p><a th:href="@{/claims}">Zur Übersicht</a></p>
 </main>
 </body>

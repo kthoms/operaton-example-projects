@@ -21,6 +21,11 @@
   `engine-user` (which `staff` includes), so a policyholder's Basic credentials get HTTP 401 (ADR-012).
 - **Flowset clients** admit staff only (browser flow `capitol-staff-browser`, `capitol-staff-gate`); a policyholder
   with a portal SSO session is refused at Flowset. Flowset clients refuse the password grant.
+- **Portal access** by the `groups` claim of the portal login: policyholders (`versicherungsnehmer`) report, list,
+  upload and download on their own claims only (a foreign claim is a 404). Staff (`sb-*`, `abteilungsleitung`,
+  `operaton-admin`, mapped to the role `staff`) open any claim page read-only and download its documents, which is
+  where the task forms' link `portalClaimUrl` (also the link in the mails) leads; reporting, uploading and the
+  overview stay closed to them (403). Downloads are always attachments with a sanitized file name.
 - **Boundaries are tested**: `AuthorizationIT`, `EngineIT`, `RealmIT`, each with positive controls so that a refusal
   is not caused by wrong credentials.
 
@@ -43,7 +48,8 @@ placeholders; line breaks in subjects are stripped.
 | **At-least-once mail** | A retried `mail-send` after an accepted SMTP delivery duplicates the mail. Accepted for the demo, documented. |
 | **Fail loudly at deployment** | `AuthorizationSeeder` fails the deployment on a non-race save failure (ADR-011). |
 | **Upload validation** | The portal checks size (10 MB) and type by magic bytes (JPEG, PNG, PDF), answers in German and stores nothing on refusal. |
-| **Claim isolation** | A policyholder asking for another policyholder's claim number gets 404. |
+| **Claim isolation** | A policyholder asking for another policyholder's claim number or document gets 404. |
+| **Upload beyond the hard limit** | A request above the container's multipart limit (20 MB per file) never reaches a controller; Spring answers 413 and the error page says in German that at most 10 MB per file are allowed. |
 
 ## LLM non-determinism
 

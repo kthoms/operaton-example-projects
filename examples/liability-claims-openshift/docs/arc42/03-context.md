@@ -14,7 +14,7 @@
 | Partner | Interface |
 |---|---|
 | Policyholder | Portal (browser, OIDC login through Keycloak); mails read in Mailpit |
-| Case handler, department head | Flowset Tasklist (HTTP Basic with the Keycloak login, forwarded to the engine) |
+| Case handler, department head | Flowset Tasklist (HTTP Basic with the Keycloak login, forwarded to the engine); the claim page and documents in the portal, read-only (link in the task form) |
 | Administrator | Flowset Control (OIDC, staff only); the engine REST API |
 | Ollama (on the Mac) | OpenAI-compatible `/v1` (engine, ai-llm connector) and native `/api/chat` (Bash worker) |
 | Mailpit | SMTP port 1025 (Java worker), web UI and API on the Route |

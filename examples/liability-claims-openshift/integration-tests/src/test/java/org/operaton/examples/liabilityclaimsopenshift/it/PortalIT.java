@@ -7,6 +7,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.operaton.examples.liabilityclaimsopenshift.it.ClaimSupport.*;
@@ -14,8 +16,9 @@ import static org.operaton.examples.liabilityclaimsopenshift.it.ClaimSupport.*;
 /**
  * The portal container against the real PostgreSQL, Keycloak (OIDC login through the realm's form) and engine:
  * a claim reported through the UI starts {@code liability-claim} with the business key and the agreed variables,
- * a policyholder sees only their own claims, uploads are accepted only while documents are requested and then
- * correlate {@code documents-uploaded}, and the internal API answers only with the token.
+ * a policyholder sees only their own claims, staff read any claim and download its documents but neither report nor
+ * upload, uploads are accepted only while documents are requested and then correlate {@code documents-uploaded}, and
+ * the internal API answers only with the token.
  */
 class PortalIT {
 
@@ -119,12 +122,97 @@ class PortalIT {
         assertThat(browser.get(STACK.portalUrl() + "/claims").url()).startsWith(loginPage);
     }
 
+    /**
+     * The review form's link "Unterlagen im Kundenportal" (process variable {@code portalClaimUrl}, also the link in the
+     * mails): the case handler reads it from the engine, opens it, logs in and downloads the policyholder's photo.
+     */
     @Test
-    void staffCannotUseThePortal() throws Exception {
-        PortalBrowser handler = new PortalBrowser(STACK);
-        PortalBrowser.Page page = handler.login(STACK.portalUrl(), "bheisterkamp", PASSWORD);
-        assertThat(page.status()).isEqualTo(403);
-        assertThat(page.body()).contains("Kein Zugriff");
+    void caseHandlerDownloadsTheDocumentOfAPolicyholdersClaim() throws Exception {
+        PortalBrowser wagner = new PortalBrowser(STACK);
+        wagner.login(STACK.portalUrl(), "pwagner", PASSWORD);
+        String claim = report(wagner, "PHV-100001");
+        String link = engine(STACK, "bheisterkamp").when()
+            .get("/process-instance/" + instanceId(STACK, claim) + "/variables/portalClaimUrl")
+            .then().statusCode(200).extract().path("value");
+
+        PortalBrowser heisterkamp = new PortalBrowser(STACK);
+        PortalBrowser.Page page = heisterkamp.loginAt(link, "bheisterkamp", PASSWORD);
+        assertThat(page.status()).isEqualTo(200);
+        assertThat(page.url()).startsWith(link);
+        assertThat(page.body()).contains(claim).contains("foto.png").contains("Fahrrad beschädigt")
+            .doesNotContain("Zurück zur Übersicht");
+        Matcher href = Pattern.compile("href=\"(/claims/" + claim + "/documents/\\d+)\"").matcher(page.body());
+        assertThat(href.find()).as("document link in %s", page.body()).isTrue();
+
+        PortalBrowser.Download download = heisterkamp.download(CapitolStack.PORTAL_BASE_URL + href.group(1));
+        assertThat(download.status()).isEqualTo(200);
+        assertThat(download.body()).isEqualTo(PNG);
+        assertThat(download.contentType()).isEqualTo("image/png");
+        assertThat(download.contentDisposition()).startsWith("attachment;").contains("foto.png");
+        // The policyholder downloads it the same way; another policyholder does not get it.
+        assertThat(wagner.download(CapitolStack.PORTAL_BASE_URL + href.group(1)).body()).isEqualTo(PNG);
+        PortalBrowser koenig = new PortalBrowser(STACK);
+        koenig.login(STACK.portalUrl(), "mkoenig", PASSWORD);
+        assertThat(koenig.download(CapitolStack.PORTAL_BASE_URL + href.group(1)).status()).isEqualTo(404);
+    }
+
+    @Test
+    void staffCanReadAndDownloadButNotUploadOrReport() throws Exception {
+        PortalBrowser wagner = new PortalBrowser(STACK);
+        wagner.login(STACK.portalUrl(), "pwagner", PASSWORD);
+        String claim = report(wagner, "PHV-100001");
+        String claimUrl = STACK.portalUrl() + "/claims/" + claim;
+        // Waiting for documents, so that an upload of the policyholder would be accepted now.
+        demo(STACK).contentType(ContentType.JSON).body("""
+                {"instructions": [
+                  {"type": "cancel", "activityId": "Task_LookupPolicy"},
+                  {"type": "startBeforeActivity", "activityId": "Gateway_WaitDocuments"}]}
+                """)
+            .when().post("/process-instance/" + instanceId(STACK, claim) + "/modification").then().statusCode(204);
+
+        PortalBrowser stromberg = new PortalBrowser(STACK);
+        // The portal's own pages (overview, new claim) stay closed to staff.
+        PortalBrowser.Page overview = stromberg.login(STACK.portalUrl(), "bstromberg", PASSWORD);
+        assertThat(overview.status()).isEqualTo(403);
+        assertThat(overview.body()).contains("Kein Zugriff");
+        assertThat(stromberg.get(STACK.portalUrl() + "/claims/new").status()).isEqualTo(403);
+
+        PortalBrowser.Page page = stromberg.get(claimUrl);
+        assertThat(page.status()).isEqualTo(200);
+        assertThat(page.body()).contains("Wir warten auf Ihre Unterlagen").doesNotContain("Hochladen");
+        String csrf = PortalBrowser.csrf(page);
+        PortalBrowser.Page upload = stromberg.postMultipart(claimUrl + "/documents", Map.of("_csrf", csrf),
+            Map.of("zusatz.png", PNG), Map.of("zusatz.png", "image/png"));
+        assertThat(upload.status()).isEqualTo(403);
+        PortalBrowser.Page reported = stromberg.postMultipart(STACK.portalUrl() + "/claims",
+            Map.of("_csrf", csrf, "policyNumber", "PHV-100001", "incidentDate", "2026-12-01",
+                "claimDescription", "Test", "statedAmount", "100"), Map.of(), Map.of());
+        assertThat(reported.status()).isEqualTo(403);
+
+        // Nothing happened: one document, the instance still waits.
+        portal(STACK).header("X-Internal-Token", CapitolStack.PORTAL_TOKEN)
+            .when().get("/internal/claims/" + claim + "/documents")
+            .then().statusCode(200).body("size()", org.hamcrest.Matchers.equalTo(1));
+        assertThat(activities(STACK, instanceId(STACK, claim))).contains("Gateway_WaitDocuments");
+    }
+
+    /**
+     * Beyond the container's hard limit (20 MB per file) the request fails before any controller (Spring answers 413);
+     * the error page still tells the policyholder in German what happened.
+     */
+    @Test
+    void uploadBeyondTheHardLimitGetsTheGermanMessage() throws Exception {
+        PortalBrowser browser = new PortalBrowser(STACK);
+        browser.login(STACK.portalUrl(), "pwagner", PASSWORD);
+        PortalBrowser.Page form = browser.get(STACK.portalUrl() + "/claims/new");
+        byte[] huge = new byte[21 * 1024 * 1024];
+        System.arraycopy(PNG, 0, huge, 0, PNG.length);
+        PortalBrowser.Page refused = browser.postMultipart(STACK.portalUrl() + "/claims",
+            Map.of("_csrf", PortalBrowser.csrf(form), "policyNumber", "PHV-100001", "incidentDate", "2026-12-01",
+                "claimDescription", "Zu großes Foto", "statedAmount", "100"),
+            Map.of("riesig.png", huge), Map.of("riesig.png", "image/png"));
+        assertThat(refused.status()).isEqualTo(413);
+        assertThat(refused.body()).contains("zu groß").contains("10 MB");
     }
 
     @Test

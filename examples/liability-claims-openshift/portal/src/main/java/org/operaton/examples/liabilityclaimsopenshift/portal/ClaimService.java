@@ -80,8 +80,21 @@ class ClaimService {
         return repository.claim(claimNumber).filter(claim -> claim.holderUsername().equals(username));
     }
 
+    /** Any claim, for staff. */
+    Optional<Claim> claim(String claimNumber) {
+        return repository.claim(claimNumber);
+    }
+
     List<ClaimDocument> documents(String claimNumber) {
         return repository.documents(claimNumber);
+    }
+
+    Optional<ClaimDocument> document(String claimNumber, long id) {
+        return repository.document(claimNumber, id);
+    }
+
+    byte[] content(ClaimDocument document) {
+        return repository.content(document.id());
     }
 
     /** The status from the engine's history; a message instead of the status when the engine is unreachable. */

@@ -5,6 +5,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.authority.mapping.GrantedAuthoritiesMapper;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
@@ -44,9 +45,18 @@ class ClaimUiTest extends PortalTestBase {
     @MockitoBean
     EngineClient engine;
 
+    @Autowired
+    GrantedAuthoritiesMapper authorities;
+
     private static org.springframework.test.web.servlet.request.RequestPostProcessor policyholder(String username) {
         return oidcLogin().idToken(t -> t.claim("preferred_username", username))
             .authorities(new SimpleGrantedAuthority("ROLE_versicherungsnehmer"));
+    }
+
+    /** A case handler as the groups mapping makes them: their group and the staff role. */
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor staff() {
+        return oidcLogin().idToken(t -> t.claim("preferred_username", "bheisterkamp"))
+            .authorities(new SimpleGrantedAuthority("ROLE_sb-sachschaden"), new SimpleGrantedAuthority("ROLE_staff"));
     }
 
     private static MockMultipartHttpServletRequestBuilder report(String username, String policy, MockMultipartFile... files) {
@@ -205,11 +215,78 @@ class ClaimUiTest extends PortalTestBase {
     }
 
     @Test
-    void onlyPolicyholdersMayUseThePortal() throws Exception {
-        mvc.perform(get("/claims").with(oidcLogin().authorities(new SimpleGrantedAuthority("ROLE_sb-sachschaden"))))
-            .andExpect(status().isForbidden());
-        // Not logged in: redirected to the Keycloak login.
-        mvc.perform(get("/claims")).andExpect(status().is3xxRedirection());
+    void staffReadAnyClaimButCannotReportUploadOrList() throws Exception {
+        when(engine.status(anyString())).thenReturn(new EngineClient.ClaimStatus("Wir warten auf Ihre Unterlagen.", true));
+        String claim = submit("pwagner", "PHV-100001", file("foto.png", "image/png", PNG));
+        long document = jdbc.sql("select id from claim_document where claim_number = ?").param(claim).query(Long.class).single();
+
+        // Read-only: the claim page with the document link, without the upload form and the policyholder's overview.
+        mvc.perform(get("/claims/" + claim).with(staff()))
+            .andExpect(status().isOk())
+            .andExpect(content().string(org.hamcrest.Matchers.containsString(claim)))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("/claims/" + claim + "/documents/" + document)))
+            .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Hochladen"))))
+            .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Zurück zur Übersicht"))));
+        mvc.perform(get("/claims/" + claim + "/documents/" + document).with(staff()))
+            .andExpect(status().isOk())
+            .andExpect(content().bytes(PNG));
+
+        // Everything else stays with the policyholders.
+        mvc.perform(get("/claims").with(staff())).andExpect(status().isForbidden());
+        mvc.perform(get("/claims/new").with(staff())).andExpect(status().isForbidden());
+        MockMultipartHttpServletRequestBuilder report = multipart("/claims");
+        report.param("policyNumber", "PHV-100001").with(staff()).with(csrf());
+        mvc.perform(report).andExpect(status().isForbidden());
+        MockMultipartHttpServletRequestBuilder upload = multipart("/claims/" + claim + "/documents");
+        upload.file(file("zusatz.png", "image/png", PNG)).with(staff()).with(csrf());
+        mvc.perform(upload).andExpect(status().isForbidden());
+        assertThat(count("claim")).isEqualTo(1);
+        assertThat(count("claim_document")).isEqualTo(1);
+        verify(engine, never()).correlateDocumentsUploaded(anyString());
+
+        // Not logged in: redirected to the Keycloak login; a user of no known group gets nothing.
+        mvc.perform(get("/claims/" + claim)).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/claims/" + claim).with(oidcLogin())).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void documentDownloadIsAnAttachmentWithASanitizedName() throws Exception {
+        when(engine.status(anyString())).thenReturn(new EngineClient.ClaimStatus("In Bearbeitung", false));
+        String claim = submit("pwagner", "PHV-100001", file("Schaden \"Küche\";\r\nX-Evil: 1.png", "image/png", PNG));
+        long document = jdbc.sql("select id from claim_document where claim_number = ?").param(claim).query(Long.class).single();
+        String url = "/claims/" + claim + "/documents/" + document;
+
+        String disposition = mvc.perform(get(url).with(policyholder("pwagner")))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Type", "image/png"))
+            .andExpect(content().bytes(PNG))
+            .andReturn().getResponse().getHeader("Content-Disposition");
+        assertThat(disposition).startsWith("attachment;").doesNotContain("\r", "\n", "Evil:")
+            .contains("filename*=UTF-8''Schaden%20_K%C3%BCche____X-Evil_%201.png");
+
+        // Another policyholder's claim and a document of another claim are unknown.
+        mvc.perform(get(url).with(policyholder("mkoenig"))).andExpect(status().isNotFound());
+        String other = submit("pwagner", "PHV-100001");
+        mvc.perform(get("/claims/" + other + "/documents/" + document).with(policyholder("pwagner")))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void staffGroupsBecomeTheStaffRole() {
+        assertThat(rolesOf("sb-sachschaden")).contains("ROLE_sb-sachschaden", "ROLE_staff");
+        assertThat(rolesOf("abteilungsleitung")).contains("ROLE_staff");
+        assertThat(rolesOf("operaton-admin")).contains("ROLE_staff");
+        assertThat(rolesOf("versicherungsnehmer")).contains("ROLE_versicherungsnehmer").doesNotContain("ROLE_staff");
+        assertThat(rolesOf("service")).doesNotContain("ROLE_staff");
+    }
+
+    private java.util.Set<String> rolesOf(String group) {
+        org.springframework.security.oauth2.core.oidc.OidcIdToken token = org.springframework.security.oauth2.core.oidc.OidcIdToken
+            .withTokenValue("token").subject("user").claim("groups", java.util.List.of(group)).build();
+        return authorities.mapAuthorities(java.util.List.of(
+                new org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority(token)))
+            .stream().map(org.springframework.security.core.GrantedAuthority::getAuthority)
+            .collect(java.util.stream.Collectors.toSet());
     }
 
     @Test

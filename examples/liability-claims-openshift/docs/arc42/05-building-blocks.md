@@ -22,7 +22,7 @@ examples/liability-claims-openshift
 | Component | Responsibility | Source |
 |---|---|---|
 | **Engine** (2 replicas) | Runs `liability-claim`; REST API only; Keycloak identity; authorizations enforced; ai-llm connector; job executor on every pod | `engine/`, `engine-plugin/`, `process-application/` |
-| **Portal** | Policyholder UI (report, list, status, upload); owns policies, claims, documents, payments; internal API for the workers; engine client (`portal-service`) | `portal/` |
+| **Portal** | Policyholder UI (report, list, status, upload, download); read-only claim page and document download for staff; owns policies, claims, documents, payments; internal API for the workers; engine client (`portal-service`) | `portal/` |
 | **Java worker** | Topics `policy-lookup`, `mail-send`, `payment-instruct` | `worker-java/` |
 | **Bash worker** | Topic `photo-check`: images from the portal, vision model on Ollama, `photoCheck` and `photoCheckReason` | `worker-bash/` |
 | **Flowset Control** (2) | Staff monitoring UI, incidents, administration; engine access as `demo` | `openshift/base/flowset-control.yaml` |
