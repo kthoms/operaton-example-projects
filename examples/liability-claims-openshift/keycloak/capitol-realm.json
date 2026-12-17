@@ -1,0 +1,533 @@
+{
+  "realm": "capitol",
+  "displayName": "Capitol Versicherung AG",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "staff",
+        "description": "Capitol staff: case handlers, department head, administrators. Required to log in to Flowset."
+      }
+    ]
+  },
+  "groups": [
+    {
+      "name": "versicherungsnehmer"
+    },
+    {
+      "name": "abteilungsleitung",
+      "realmRoles": [
+        "staff"
+      ]
+    },
+    {
+      "name": "operaton-admin",
+      "realmRoles": [
+        "staff"
+      ]
+    },
+    {
+      "name": "sb-sachschaden",
+      "realmRoles": [
+        "staff"
+      ]
+    },
+    {
+      "name": "sb-mietsache",
+      "realmRoles": [
+        "staff"
+      ]
+    },
+    {
+      "name": "sb-personenschaden",
+      "realmRoles": [
+        "staff"
+      ]
+    },
+    {
+      "name": "sb-schluessel-vermoegen",
+      "realmRoles": [
+        "staff"
+      ]
+    },
+    {
+      "name": "sb-sonstiges",
+      "realmRoles": [
+        "staff"
+      ]
+    },
+    {
+      "name": "service"
+    }
+  ],
+  "users": [
+    {
+      "username": "demo",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Administrator",
+      "email": "demo@capitol-versicherung.example",
+      "groups": [
+        "/operaton-admin"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "bstromberg",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Bernd",
+      "lastName": "Stromberg",
+      "email": "bstromberg@capitol-versicherung.example",
+      "groups": [
+        "/abteilungsleitung"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "bheisterkamp",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Berthold",
+      "lastName": "Heisterkamp",
+      "email": "bheisterkamp@capitol-versicherung.example",
+      "groups": [
+        "/sb-sachschaden"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "usteinke",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Ulf",
+      "lastName": "Steinke",
+      "email": "usteinke@capitol-versicherung.example",
+      "groups": [
+        "/sb-mietsache"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "tsteinke",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Tanja",
+      "lastName": "Steinke",
+      "email": "tsteinke@capitol-versicherung.example",
+      "groups": [
+        "/sb-personenschaden"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "eburstedt",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Erika",
+      "lastName": "Burstedt",
+      "email": "eburstedt@capitol-versicherung.example",
+      "groups": [
+        "/sb-schluessel-vermoegen"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "jschirrmann",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Jennifer",
+      "lastName": "Schirrmann",
+      "email": "jschirrmann@capitol-versicherung.example",
+      "groups": [
+        "/sb-sonstiges"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "pwagner",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Petra",
+      "lastName": "Wagner",
+      "email": "pwagner@example.org",
+      "groups": [
+        "/versicherungsnehmer"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "mkoenig",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Michael",
+      "lastName": "König",
+      "email": "mkoenig@example.org",
+      "groups": [
+        "/versicherungsnehmer"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "sbecker",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Sabine",
+      "lastName": "Becker",
+      "email": "sbecker@example.org",
+      "groups": [
+        "/versicherungsnehmer"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "portal-service",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Portal",
+      "lastName": "Service",
+      "email": "portal-service@capitol-versicherung.example",
+      "groups": [
+        "/service"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "worker-service",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Worker",
+      "lastName": "Service",
+      "email": "worker-service@capitol-versicherung.example",
+      "groups": [
+        "/service"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "capitol",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "service-account-operaton-identity-service",
+      "enabled": true,
+      "serviceAccountClientId": "operaton-identity-service",
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "query-users",
+          "query-groups",
+          "view-realm"
+        ]
+      }
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "operaton-identity-service",
+      "name": "operaton-identity-service",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "operaton-identity-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true
+    },
+    {
+      "clientId": "capitol-portal",
+      "name": "capitol-portal",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "capitol-portal-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://localhost:8080/*",
+        "http://localhost:9090/*",
+        "https://portal.apps-crc.testing/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "groups",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "flowset-control",
+      "name": "flowset-control",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "flowset-control-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://localhost:8081/*",
+        "https://flowset-control.apps-crc.testing/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "groups",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ],
+      "authenticationFlowBindingOverrides": {
+        "browser": "5c1f0b36-3f3e-4c1e-9a52-6a4d2d2c7a01"
+      }
+    },
+    {
+      "clientId": "flowset-tasklist",
+      "name": "flowset-tasklist",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "flowset-tasklist-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://localhost:8082/*",
+        "https://flowset-tasklist.apps-crc.testing/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "groups",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ],
+      "authenticationFlowBindingOverrides": {
+        "browser": "5c1f0b36-3f3e-4c1e-9a52-6a4d2d2c7a01"
+      }
+    }
+  ],
+  "authenticationFlows": [
+    {
+      "id": "5c1f0b36-3f3e-4c1e-9a52-6a4d2d2c7a01",
+      "alias": "capitol-staff-browser",
+      "description": "Browser login that only admits staff (realm role staff)",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "capitol-staff-browser-auth",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "capitol-staff-gate",
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "capitol-staff-browser-auth",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "capitol-staff-browser-forms",
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "capitol-staff-browser-forms",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "capitol-staff-gate",
+      "description": "Denies everyone without the staff role",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "capitol-not-staff"
+        },
+        {
+          "authenticator": "deny-access-authenticator",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "capitol-deny-non-staff"
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "capitol-not-staff",
+      "config": {
+        "condUserRole": "staff",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "capitol-deny-non-staff",
+      "config": {
+        "denyErrorMessage": "Dieser Bereich steht nur Mitarbeitenden der Capitol Versicherung AG offen."
+      }
+    }
+  ]
+}

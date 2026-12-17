@@ -8,3 +8,6 @@ project(":examples:liability-claims-openshift:engine-plugin").projectDir = file(
 
 include("examples:liability-claims-openshift:process-application")
 project(":examples:liability-claims-openshift:process-application").projectDir = file("examples/liability-claims-openshift/process-application")
+
+include("examples:liability-claims-openshift:integration-tests")
+project(":examples:liability-claims-openshift:integration-tests").projectDir = file("examples/liability-claims-openshift/integration-tests")
