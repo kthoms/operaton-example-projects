@@ -30,17 +30,14 @@ class LoanPlatformIT {
 
     static final Network NET = Network.newNetwork();
 
+    // Single shared database, per-service schemas/users created by postgres/init.sql
     @Container
     @SuppressWarnings({"rawtypes", "resource"})
-    static PostgreSQLContainer<?> pgEngine = new PostgreSQLContainer<>("postgres:16-alpine")
-        .withNetwork(NET).withNetworkAliases("postgres-operaton")
-        .withDatabaseName("operaton").withUsername("operaton").withPassword("operaton");
-
-    @Container
-    @SuppressWarnings({"rawtypes", "resource"})
-    static PostgreSQLContainer<?> pgKc = new PostgreSQLContainer<>("postgres:16-alpine")
-        .withNetwork(NET).withNetworkAliases("postgres-keycloak")
-        .withDatabaseName("keycloak").withUsername("keycloak").withPassword("keycloak");
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+        .withNetwork(NET).withNetworkAliases("postgres")
+        .withDatabaseName("platform").withUsername("postgres").withPassword("postgres")
+        .withCopyFileToContainer(MountableFile.forHostPath("postgres/init.sql"),
+            "/docker-entrypoint-initdb.d/init.sql");
 
     @Container
     @SuppressWarnings({"rawtypes", "resource"})
@@ -48,13 +45,14 @@ class LoanPlatformIT {
         .withNetwork(NET).withNetworkAliases("keycloak")
         .withCommand("start-dev", "--http-port=8080")
         .withEnv("KC_DB", "postgres")
-        .withEnv("KC_DB_URL", "jdbc:postgresql://postgres-keycloak:5432/keycloak")
+        .withEnv("KC_DB_URL", "jdbc:postgresql://postgres:5432/platform")
+        .withEnv("KC_DB_SCHEMA", "keycloak")
         .withEnv("KC_DB_USERNAME", "keycloak").withEnv("KC_DB_PASSWORD", "keycloak")
         .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
         .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin")
         .withEnv("KC_HOSTNAME_STRICT", "false").withEnv("KC_HTTP_ENABLED", "true")
         .withExposedPorts(8080)
-        .dependsOn(pgKc)
+        .dependsOn(postgres)
         .waitingFor(Wait.forHttp("/realms/master").forPort(8080)
             .withStartupTimeout(Duration.ofMinutes(3)));
 
@@ -79,7 +77,7 @@ class LoanPlatformIT {
                 MountableFile.forHostPath("engine/resources"),
                 "/operaton/configuration/resources")
             .withExposedPorts(8080)
-            .dependsOn(pgEngine, keycloak)
+            .dependsOn(postgres, keycloak)
             .waitingFor(Wait.forHttp("/engine-rest/engine").forPort(8080)
                 .withStartupTimeout(Duration.ofMinutes(3)));
         engine.start();
